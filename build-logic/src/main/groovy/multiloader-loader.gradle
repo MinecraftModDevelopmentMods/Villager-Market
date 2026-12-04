@@ -49,3 +49,9 @@ tasks.named('sourcesJar', Jar) {
     dependsOn(configurations.commonResources)
     from(configurations.commonResources)
 }
+
+// Development runs use the classes and resources directories. Players only need the runtime code.
+tasks.named('jar', Jar) {
+    exclude '**/gametest/**', '**/ForgeMarketGameTests*.class',
+            'data/villagermarket/structure/*.nbt', 'data/villagermarket/structures/*.nbt'
+}

@@ -4,7 +4,6 @@ import net.modcrafters.minecraft.villagermarket.Constants;
 import net.modcrafters.minecraft.villagermarket.ModContent;
 import net.modcrafters.minecraft.villagermarket.VillagerMarket;
 import net.modcrafters.minecraft.villagermarket.neoforge.client.VillagerMarketNeoForgeClient;
-import net.modcrafters.minecraft.villagermarket.neoforge.gametest.NeoForgeMarketGameTests;
 import net.modcrafters.minecraft.villagermarket.network.AutomatonPayloads;
 import net.modcrafters.minecraft.villagermarket.network.MarketPayloads;
 import net.minecraft.core.registries.Registries;
@@ -23,7 +22,15 @@ public class VillagerMarketNeoForge {
         VillagerMarket.init();
         modBus.addListener(VillagerMarketNeoForge::registerContent);
         modBus.addListener(VillagerMarketNeoForge::registerPayloads);
-        NeoForgeMarketGameTests.register(modBus);
+        // Only the development game-test run supplies this class.
+        if (Boolean.getBoolean("villagermarket.gameTests")) {
+            try {
+                Class.forName(getClass().getPackageName() + ".gametest.NeoForgeMarketGameTests")
+                        .getMethod("register", IEventBus.class).invoke(null, modBus);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Could not register Villager Market game tests", e);
+            }
+        }
         //? if >=1.21.9 {
         if (FMLEnvironment.getDist() == Dist.CLIENT) {
         //?} else

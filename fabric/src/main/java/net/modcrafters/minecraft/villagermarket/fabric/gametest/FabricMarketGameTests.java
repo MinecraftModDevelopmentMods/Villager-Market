@@ -11,6 +11,21 @@ public class FabricMarketGameTests {
     }
 
     @GameTest(structure = "villagermarket:wide")
+    public void automatonUpdatesBothViewers(GameTestHelper helper) {
+        MarketGameTests.automatonUpdatesBothViewers(helper);
+    }
+
+    @GameTest(structure = "villagermarket:wide")
+    public void boundFilterShowsOwner(GameTestHelper helper) {
+        MarketGameTests.boundFilterShowsOwner(helper);
+    }
+
+    @GameTest(structure = "villagermarket:wide")
+    public void sharedPayment(GameTestHelper helper) {
+        MarketGameTests.sharedPayment(helper);
+    }
+
+    @GameTest(structure = "villagermarket:wide")
     public void componentsMustMatch(GameTestHelper helper) {
         MarketGameTests.componentsMustMatch(helper);
     }

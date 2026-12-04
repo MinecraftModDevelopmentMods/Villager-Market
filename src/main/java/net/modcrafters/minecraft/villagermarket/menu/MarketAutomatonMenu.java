@@ -3,22 +3,29 @@ package net.modcrafters.minecraft.villagermarket.menu;
 import net.modcrafters.minecraft.villagermarket.ModContent;
 import net.modcrafters.minecraft.villagermarket.block.entity.MarketAutomatonBlockEntity;
 import net.modcrafters.minecraft.villagermarket.block.entity.RedstoneMode;
+import net.modcrafters.minecraft.villagermarket.platform.Services;
 import net.modcrafters.minecraft.villagermarket.search.MarketSearch;
 import net.modcrafters.minecraft.villagermarket.trade.ArmedTrade;
 import net.modcrafters.minecraft.villagermarket.trade.ListedOffer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 
 import java.util.List;
 
 public class MarketAutomatonMenu extends AbstractContainerMenu {
+    public static final int COLLECT = 0;
+    private int syncedOrbs;
+    private final Player viewer;
     private final BlockPos pos;
     private final net.minecraft.world.Container container;
     private List<ListedOffer> offers;
@@ -30,6 +37,7 @@ public class MarketAutomatonMenu extends AbstractContainerMenu {
 
     public MarketAutomatonMenu(int containerId, Inventory inventory, AutomatonOpening data) {
         super(ModContent.automatonMenu(), containerId);
+        this.viewer = inventory.player;
         this.pos = data.pos();
         this.offers = List.copyOf(data.offers());
         BlockEntity found = inventory.player.level().getBlockEntity(data.pos());
@@ -37,6 +45,9 @@ public class MarketAutomatonMenu extends AbstractContainerMenu {
         arm(data.costA(), data.costB(), data.result());
         this.redstone = RedstoneMode.byId(data.redstone());
         this.similar = data.similar();
+        // Vanilla menu properties travel as signed shorts on older versions.
+        addDataSlot(orbPart(0));
+        addDataSlot(orbPart(16));
         addSlot(new Slot(container, MachineSlots.INPUT_A, MachineSlots.INPUT_X, MachineSlots.INPUT_Y) {
             @Override
             public boolean mayPlace(ItemStack stack) {
@@ -65,6 +76,34 @@ public class MarketAutomatonMenu extends AbstractContainerMenu {
         }
     }
 
+    private DataSlot orbPart(int shift) {
+        return new DataSlot() {
+            @Override public int get() {
+                return (orbCount() >>> shift) & 0xffff;
+            }
+
+            @Override public void set(int value) {
+                syncedOrbs = (syncedOrbs & ~(0xffff << shift)) | ((value & 0xffff) << shift);
+            }
+        };
+    }
+
+    public int orbCount() {
+        return viewer instanceof ServerPlayer && container instanceof MarketAutomatonBlockEntity machine
+                ? machine.orbCount() : syncedOrbs;
+    }
+
+    @Override
+    public boolean clickMenuButton(Player player, int id) {
+        if (id != COLLECT || !(player instanceof ServerPlayer) || viewer != player
+                || player.containerMenu != this || !stillValid(player) || player.isSpectator()
+                || !(container instanceof MarketAutomatonBlockEntity machine) || machine.orbCount() == 0) {
+            return false;
+        }
+        machine.releaseOrbs(player.position());
+        return true;
+    }
+
     public static AutomatonOpening opening(ServerLevel level, BlockPos pos) {
         ItemStack costA = ItemStack.EMPTY;
         ItemStack costB = ItemStack.EMPTY;
@@ -83,6 +122,16 @@ public class MarketAutomatonMenu extends AbstractContainerMenu {
 
     public static List<ListedOffer> scan(ServerLevel level, BlockPos pos) {
         return VillagerMarketMenu.list(MarketSearch.forAutomaton(level, pos));
+    }
+
+    public void sendUpdate(CustomPacketPayload payload) {
+        if (viewer instanceof ServerPlayer player) {
+            Services.PLATFORM.sendToPlayer(player, payload);
+        }
+    }
+
+    public boolean views(MarketAutomatonBlockEntity machine) {
+        return container == machine;
     }
 
     public BlockPos pos() {

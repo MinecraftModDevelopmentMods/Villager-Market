@@ -1,0 +1,91 @@
+// Independent Java 8 build. Keep ForgeGradle 3 off the modern Stonecutter classpath.
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197' }
+}
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'java'
+
+def props = new Properties()
+file('../../gradle.properties').withInputStream { props.load(it) }
+version = props.version
+group = props.group
+archivesBaseName = rootProject.name
+sourceCompatibility = targetCompatibility = '1.8'
+
+sourceSets {
+    main.output.resourcesDir = compileJava.destinationDir
+    scenario {
+        compileClasspath += main.output + main.compileClasspath
+        runtimeClasspath += main.output + main.runtimeClasspath
+    }
+}
+
+// Share the dependency-free XP storage code with the modern targets.
+compileJava.source file('../../src/main/java/net/modcrafters/minecraft/villagermarket/trade/StoredOrbs.java')
+
+minecraft {
+    mappings channel: 'snapshot', version: '20171003-1.12'
+    runs {
+        client {
+            workingDirectory project.file('run/client')
+            forceExit false
+        }
+        server {
+            workingDirectory project.file('run/server')
+            forceExit false
+        }
+    }
+}
+
+repositories { mavenCentral() }
+configurations { devSideMarkers }
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2864'
+    devSideMarkers 'net.minecraftforge:mergetool:0.2.3.3:forge@jar'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.12.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.12.2'
+}
+
+// The merged development jar has an extra Side enum value. Use Forge's markers for dev launches.
+tasks.withType(JavaExec).matching { it.name in ['runClient', 'runServer'] }.configureEach {
+    doFirst { classpath = configurations.devSideMarkers + classpath }
+}
+
+processResources {
+    // Share the modern sprite and geometry while resolving 1.12's plural texture paths.
+    from('../../src/main/resources') {
+        include 'assets/villagermarket/textures/gui/sprites/similar.png'
+        include 'assets/villagermarket/models/block/villager_market.json'
+        filesMatching('**/villager_market.json') {
+            filter { line -> line.replace('minecraft:block/barrel_side', 'villagermarket:blocks/crate')
+                                 .replace('villagermarket:block/', 'villagermarket:blocks/') }
+        }
+    }
+    inputs.property 'version', project.version
+    filesMatching(['mcmod.info', 'version.properties']) { expand(version: project.version) }
+}
+jar {
+    from('../../LICENSE')
+    finalizedBy 'reobfJar'
+}
+test { useJUnitPlatform() }
+
+task scenarioJar(type: Jar) {
+    from sourceSets.scenario.output
+    archiveClassifier = 'scenarios'
+    destinationDirectory = file("$buildDir/scenarios")
+}
+reobf { scenarioJar {} }
+scenarioJar.finalizedBy 'reobfScenarioJar'
+
+task checkDistribution(dependsOn: 'reobfJar') {
+    doLast {
+        def paths = zipTree(jar.archivePath).matching { include '**/*Scenario*.class', '**/*Checks*.class' }
+        if (!paths.empty) throw new GradleException('Test scenario leaked into distribution')
+    }
+}
+check.dependsOn checkDistribution

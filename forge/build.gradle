@@ -1,0 +1,64 @@
+plugins {
+    id 'multiloader-loader'
+    id 'net.neoforged.moddev.legacyforge'
+}
+
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
+    mods {
+        "${mod_id}" { sourceSet sourceSets.main }
+    }
+    runs {
+        configureEach {
+            systemProperty('forge.enabledGameTestNamespaces', mod_id)
+            ideName = "Forge ${it.name.capitalize()} (${project.path})"
+        }
+        client {
+            client()
+            gameDirectory = this.mkdir(this.file('runs/client'))
+        }
+        server {
+            server()
+            gameDirectory = this.mkdir(this.file('runs/server'))
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            // Forge saves its test villagers. Reusing the world can leave an old workstation owner
+            // in the same column on the next run. Keep independent fixtures under the build directory.
+            gameDirectory = this.mkdir(layout.buildDirectory.dir('gametest').get().asFile)
+            programArguments.addAll '--world', "test-${UUID.randomUUID()}"
+        }
+    }
+}
+
+// IDEA creates this JavaExec after project evaluation and explicitly sets the root JDK.
+// Forge's class reader needs the Minecraft target JDK even when Gradle runs on Java 25.
+def forgeLauncher = javaToolchains.launcherFor(java.toolchain)
+gradle.projectsEvaluated {
+    tasks.withType(JavaExec).matching { it.name == 'net.neoforged.devlaunch.Main.main()' }.configureEach {
+        javaLauncher.set(forgeLauncher)
+        executable = forgeLauncher.get().executablePath.asFile
+    }
+}
+
+def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
+['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements'].each { variant ->
+    configurations.named(variant) {
+        attributes {
+            attribute(loaderAttribute, 'forge')
+        }
+    }
+}
+sourceSets.configureEach {
+    [it.compileClasspathConfigurationName, it.runtimeClasspathConfigurationName, it.getTaskName(null, 'jarJar')].each { variant ->
+        configurations.named(variant) {
+            attributes {
+                attribute(loaderAttribute, 'forge')
+            }
+        }
+    }
+}
+
+publishing.publications.named('mavenJava', MavenPublication) {
+    setArtifacts([tasks.named('reobfJar'), tasks.named('sourcesJar')])
+}

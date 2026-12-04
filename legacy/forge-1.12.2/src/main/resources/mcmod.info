@@ -1,0 +1,9 @@
+[{
+  "modid": "villagermarket",
+  "name": "Villager Market",
+  "license": "All Rights Reserved",
+  "description": "Trade with nearby villagers from one block, or let a Market Automaton trade for you.",
+  "version": "${version}",
+  "mcversion": "1.12.2",
+  "authorList": ["Face_of_Cat"]
+}]

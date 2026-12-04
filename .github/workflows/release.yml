@@ -89,9 +89,10 @@ jobs:
           ./gradlew "Reset active project"
           git diff --exit-code
 
-      - name: Check switching to 1.21.1 and back changes nothing
+      - name: Check switching to 1.21.1 and 1.20.1 and back changes nothing
         run: |
           ./gradlew "Set active project to 1.21.1"
+          ./gradlew "Set active project to 1.20.1"
           ./gradlew "Reset active project"
           git diff --exit-code
 
@@ -101,16 +102,13 @@ jobs:
       - name: Unit tests and jars
         run: ./gradlew :26.3:test :fabric:26.3:build :neoforge:26.3:build :neoforge:26.3:runGameTestServer :fabric:26.3:runGametest
 
-      - name: Collect jars
-        run: ./gradlew collectJars
-
       - uses: actions/upload-artifact@v7
         with:
           name: jars-26.3
           if-no-files-found: error
           path: |
-            build/libs/*/villagermarket-fabric-26.3-*.jar
-            build/libs/*/villagermarket-neoforge-26.3-*.jar
+            fabric/versions/26.3/build/libs/villagermarket-fabric-26.3-*.jar
+            neoforge/versions/26.3/build/libs/villagermarket-neoforge-26.3-*.jar
             !**/*-sources.jar
             !**/*-javadoc.jar
             !**/*-dev.jar
@@ -145,9 +143,68 @@ jobs:
             !**/*-javadoc.jar
             !**/*-dev.jar
 
+  mc-1-20-1:
+    name: Minecraft 1.20.1 (Forge)
+    needs: notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            25
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Set the published version
+        run: bash .github/scripts/release-version.sh write gradle.properties "${{ needs.notes.outputs.version }}"
+
+      - name: Build and test Forge 1.20.1
+        run: ./gradlew :1.20.1:test :forge:1.20.1:build :forge:1.20.1:runGameTestServer
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jars-1.20.1
+          if-no-files-found: error
+          path: |
+            forge/versions/1.20.1/build/libs/villagermarket-forge-1.20.1-*.jar
+            !**/*-sources.jar
+            !**/*-javadoc.jar
+            !**/*-dev.jar
+
+  mc-1-12-2:
+    name: Minecraft 1.12.2 (Forge)
+    needs: notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '8'
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Set the published version
+        run: bash .github/scripts/release-version.sh write gradle.properties "${{ needs.notes.outputs.version }}"
+
+      - name: Build and test Forge 1.12.2
+        working-directory: legacy/forge-1.12.2
+        run: bash gradlew --no-daemon build scenarioJar
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: jars-1.12.2
+          if-no-files-found: error
+          path: |
+            legacy/forge-1.12.2/build/libs/villagermarket-forge-1.12.2-*.jar
+            !**/*-sources.jar
+            !**/*-javadoc.jar
+            !**/*-dev.jar
+
   publish:
     name: Publish
-    needs: [notes, mc-26-3, mc-1-21-1]
+    needs: [notes, mc-26-3, mc-1-21-1, mc-1-20-1, mc-1-12-2]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -163,6 +220,9 @@ jobs:
         with:
           pattern: jars-*
           path: jars
+
+      - name: Verify the five runtime jars
+        run: python3 .github/scripts/verify-jars.py jars "${{ needs.notes.outputs.version }}"
 
       - name: Upload the release
         env:

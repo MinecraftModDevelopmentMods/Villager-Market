@@ -25,27 +25,26 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
     private static final Identifier BUTTON = Identifier.withDefaultNamespace("widget/button");
     private static final Identifier BUTTON_HIGHLIGHTED = Identifier.withDefaultNamespace("widget/button_highlighted");
     private static final Identifier SLOT = Identifier.withDefaultNamespace("container/slot");
-    private static final Identifier TRADE_ARROW = Identifier.withDefaultNamespace("container/villager/trade_arrow");
-    private static final Identifier FLOW_ARROW = Identifier.withDefaultNamespace("container/furnace/burn_progress");
+    private static final Identifier FURNACE = Identifier.withDefaultNamespace("textures/gui/container/furnace.png");
     private static final Identifier SIMILAR = Identifier.fromNamespaceAndPath("villagermarket", "similar");
-    private static final Identifier TRADE_ARROW_OUT = Identifier.withDefaultNamespace("container/villager/trade_arrow_out_of_stock");
     private static final Identifier SCROLLER = Identifier.withDefaultNamespace("widget/scroller");
     private static final Identifier SCROLLER_BACKGROUND = Identifier.withDefaultNamespace("widget/scroller_background");
+    private static final Identifier BUTTON_DISABLED = Identifier.withDefaultNamespace("widget/button_disabled");
     private static final int PANEL = 0xFFC6C6C6;
-    private static final int HIGHLIGHT = 0xFFFFFFFF;
-    private static final int SHADOW = 0xFF555555;
-    private static final int BORDER = 0xFF000000;
+    private static final int BORDER = 0xFF222222;
+    private static final int ROW = 0xFF656565;
     private static final int LABEL = 0xFF404040;
     private static final int BUTTON_TEXT = 0xFFFFFFFF;
+    private static final int SLASH = 0xFFCC3333;
     private static final ItemStack REDSTONE_DUST = new ItemStack(Items.REDSTONE);
     private static final ItemStack REDSTONE_TORCH = new ItemStack(Items.REDSTONE_TORCH);
-    private static final int SLASH = 0xFFCC3333;
     private final MarketScreenLogic logic = new MarketScreenLogic();
     private ItemStack hovered = ItemStack.EMPTY;
     private Component tip = Component.empty();
 
     public MarketAutomatonScreen(MarketAutomatonMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title, MarketScreenLogic.WIDTH, MachineSlots.HEIGHT);
+        logic.listY = MachineSlots.LIST_Y;
         logic.listHeight = MachineSlots.LIST_H;
         logic.showY = MachineSlots.SHOW_Y;
     }
@@ -80,33 +79,38 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
         bind();
         int left = this.leftPos;
         int top = this.topPos;
+        hovered = ItemStack.EMPTY;
+        tip = Component.empty();
         drawPanel(graphics, left, top);
-        graphics.text(this.font, this.title, left + 8, top + 6, LABEL, false);
+        graphics.text(font, font.plainSubstrByWidth(title.getString(), 168), left + 8, top + 8, LABEL, false);
+        String mode = logic.singleVillager ? "workstation" : "village";
+        drawButton(graphics, left + 178, top + 2, 70, Component.translatable("gui.villagermarket." + mode), BUTTON);
+        if (inside(mouseX, mouseY, left + 178, top + 2, 70, 20)) {
+            tip = Component.translatable("gui.villagermarket." + mode + ".tip");
+        }
         if (!logic.singleVillager) {
             List<String> groups = logic.groups(this.menu.offers());
-            graphics.enableScissor(left + MarketScreenLogic.GROUP_X, top + MarketScreenLogic.GROUP_Y,
-                    left + MarketScreenLogic.GROUP_X + MarketScreenLogic.GROUP_W, top + MarketScreenLogic.GROUP_Y + logic.listHeight);
-            drawGroup(graphics, left, top, mouseX, mouseY, 0, logic.selectedGroup.isEmpty(), Component.translatable("gui.villagermarket.all"));
+            graphics.enableScissor(left + MarketScreenLogic.GROUP_X, top + logic.listY,
+                    left + MarketScreenLogic.GROUP_X + MarketScreenLogic.GROUP_W, top + logic.listY + logic.listHeight);
+            drawGroup(graphics, left, top, 0, logic.selectedGroup.isEmpty(), Component.translatable("gui.villagermarket.all"));
             for (int i = 0; i < groups.size(); i++) {
-                drawGroup(graphics, left, top, mouseX, mouseY, i + 1, groups.get(i).equals(logic.selectedGroup), VillagerMarketScreen.groupLabel(groups.get(i)));
+                drawGroup(graphics, left, top, i + 1, groups.get(i).equals(logic.selectedGroup), VillagerMarketScreen.groupLabel(groups.get(i)));
             }
             graphics.disableScissor();
         }
-        hovered = ItemStack.EMPTY;
-        tip = Component.empty();
         Inventory inventory = this.minecraft.player.getInventory();
         List<ListedOffer> shown = logic.visible(this.menu.offers(), inventory);
         logic.fitOffer(shown.size());
         int offerX = logic.offerX();
         int offerW = logic.offerWidth(shown.size());
-        graphics.enableScissor(left + offerX, top + MarketScreenLogic.OFFER_Y,
-                left + offerX + offerW, top + MarketScreenLogic.OFFER_Y + logic.listHeight);
+        graphics.enableScissor(left + offerX, top + logic.listY,
+                left + offerX + offerW, top + logic.listY + logic.listHeight);
         for (int i = logic.offerScroll; i < shown.size(); i++) {
-            int y = top + MarketScreenLogic.OFFER_Y + (i - logic.offerScroll) * MarketScreenLogic.OFFER_ROW;
-            if (y + MarketScreenLogic.OFFER_ROW > top + MarketScreenLogic.OFFER_Y + logic.listHeight) {
+            int y = top + logic.listY + (i - logic.offerScroll) * MarketScreenLogic.OFFER_ROW;
+            if (y + MarketScreenLogic.OFFER_ROW > top + logic.listY + logic.listHeight) {
                 break;
             }
-            drawOffer(graphics, shown.get(i), left + offerX, y, offerW, mouseX, mouseY, inventory);
+            drawOffer(graphics, shown.get(i), left + offerX, y, offerW, mouseX, mouseY);
         }
         graphics.disableScissor();
         drawOfferBar(graphics, left, top, shown.size());
@@ -114,60 +118,58 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
             drawSimilar(graphics, left, top, mouseX, mouseY);
         }
         Component show = Component.translatable(logic.showAll ? "gui.villagermarket.show_all" : "gui.villagermarket.available");
-        drawButton(graphics, left + MarketScreenLogic.SHOW_X, top + MachineSlots.SHOW_Y, MarketScreenLogic.SHOW_W, MarketScreenLogic.SHOW_H,
-                show, logic.showAll || inside(mouseX, mouseY, left + MarketScreenLogic.SHOW_X, top + MachineSlots.SHOW_Y, MarketScreenLogic.SHOW_W, MarketScreenLogic.SHOW_H));
-        drawSlot(graphics, left + MachineSlots.INPUT_X - 1, top + MachineSlots.INPUT_Y - 1);
-        drawSlot(graphics, left + MachineSlots.INPUT_X + 17, top + MachineSlots.INPUT_Y - 1);
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, FLOW_ARROW, left + MachineSlots.ARROW_X, top + MachineSlots.INPUT_Y, MachineSlots.ARROW_W, MachineSlots.ARROW_H);
-        drawSlot(graphics, left + MachineSlots.OUTPUT_X - 1, top + MachineSlots.OUTPUT_Y - 1);
+        int buttonY = top + MachineSlots.SHOW_Y;
+        boolean showHot = inside(mouseX, mouseY, left + MarketScreenLogic.SHOW_X, buttonY, MarketScreenLogic.SHOW_W, 20);
+        drawButton(graphics, left + MarketScreenLogic.SHOW_X, buttonY, MarketScreenLogic.SHOW_W, show,
+                showHot ? BUTTON_HIGHLIGHTED : BUTTON);
+        int count = menu.orbCount();
+        Component collect = Component.translatable(count == 1 ? "gui.villagermarket.collect_one" : "gui.villagermarket.collect", count);
+        if (font.width(collect) > MachineSlots.XP_WIDTH - 4) {
+            collect = Component.translatable("gui.villagermarket.collect_short", count);
+        }
+        boolean xpHot = inside(mouseX, mouseY, left + MachineSlots.XP_X, buttonY, MachineSlots.XP_WIDTH, 20);
+        drawButton(graphics, left + MachineSlots.XP_X, buttonY, MachineSlots.XP_WIDTH, collect,
+                count == 0 ? BUTTON_DISABLED : xpHot ? BUTTON_HIGHLIGHTED : BUTTON);
+        if (!menu.result().isEmpty()) {
+            drawRecipe(graphics, menu.costA(), menu.costB(), menu.result(), left + 8, top + MachineSlots.INPUT_Y, mouseX, mouseY);
+        }
+        for (var slot : menu.slots) {
+            drawSlot(graphics, left + slot.x - 1, top + slot.y - 1);
+        }
+        graphics.blit(RenderPipelines.GUI_TEXTURED, FURNACE, left + MachineSlots.ARROW_X, top + MachineSlots.INPUT_Y, 79, 34, MachineSlots.ARROW_W, MachineSlots.ARROW_H, 256, 256);
         drawRedstone(graphics, left, top, mouseX, mouseY);
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 9; column++) {
-                drawSlot(graphics, left + MachineSlots.INV_X + column * 18 - 1, top + MachineSlots.INV_Y + row * 18 - 1);
-            }
-        }
-        for (int column = 0; column < 9; column++) {
-            drawSlot(graphics, left + MachineSlots.INV_X + column * 18 - 1, top + MachineSlots.HOTBAR_Y - 1);
-        }
     }
 
     private void drawPanel(GuiGraphicsExtractor graphics, int x, int y) {
-        int right = x + MarketScreenLogic.WIDTH;
-        int bottom = y + MachineSlots.HEIGHT;
-        graphics.fill(x, y, right, bottom, PANEL);
-        graphics.fill(x + 1, y + 1, right - 1, y + 3, HIGHLIGHT);
-        graphics.fill(x + 1, y + 1, x + 3, bottom - 1, HIGHLIGHT);
-        graphics.fill(x + 3, bottom - 3, right - 1, bottom - 1, SHADOW);
-        graphics.fill(right - 3, y + 3, right - 1, bottom - 1, SHADOW);
-        graphics.fill(x, y, right, y + 1, BORDER);
-        graphics.fill(x, bottom - 1, right, bottom, BORDER);
-        graphics.fill(x, y, x + 1, bottom, BORDER);
-        graphics.fill(right - 1, y, right, bottom, BORDER);
+        graphics.fill(x, y, x + imageWidth, y + imageHeight, BORDER);
+        graphics.fill(x + 1, y + 1, x + imageWidth - 1, y + imageHeight - 1, PANEL);
     }
 
-    private void drawGroup(GuiGraphicsExtractor graphics, int left, int top, int mouseX, int mouseY, int index, boolean selected, Component label) {
+    private void drawGroup(GuiGraphicsExtractor graphics, int left, int top, int index, boolean selected, Component label) {
         int x = left + MarketScreenLogic.GROUP_X;
-        int y = top + MarketScreenLogic.GROUP_Y + (index - logic.groupScroll) * MarketScreenLogic.GROUP_ROW;
-        if (y + MarketScreenLogic.GROUP_ROW <= top + MarketScreenLogic.GROUP_Y || y >= top + MarketScreenLogic.GROUP_Y + logic.listHeight) {
+        int y = top + logic.listY + (index - logic.groupScroll) * MarketScreenLogic.GROUP_ROW;
+        if (y + MarketScreenLogic.GROUP_ROW <= top + logic.listY || y >= top + logic.listY + logic.listHeight) {
             return;
         }
-        boolean hot = selected || inside(mouseX, mouseY, x, y, MarketScreenLogic.GROUP_W, MarketScreenLogic.GROUP_ROW);
-        blitButton(graphics, x, y, MarketScreenLogic.GROUP_W, MarketScreenLogic.GROUP_ROW, hot);
-        graphics.text(this.font, label, x + 4, y + 6, BUTTON_TEXT, true);
+        graphics.fill(x, y, x + MarketScreenLogic.GROUP_W, y + 19, selected ? 0xFF41624B : ROW);
+        graphics.text(font, font.plainSubstrByWidth(label.getString(), 81), x + 3, y + 6, BUTTON_TEXT, true);
     }
 
-    private void drawOffer(GuiGraphicsExtractor graphics, ListedOffer offer, int x, int y, int width, int mouseX, int mouseY, Inventory inventory) {
-        boolean selected = this.menu.armed(offer);
-        boolean hot = selected || inside(mouseX, mouseY, x, y, width, MarketScreenLogic.OFFER_ROW);
-        blitButton(graphics, x, y, width, MarketScreenLogic.OFFER_ROW, hot);
-        drawStack(graphics, offer.costA(), x + 3, y + 2, mouseX, mouseY);
-        drawStack(graphics, offer.costB(), x + 22, y + 2, mouseX, mouseY);
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, offer.usesLeft() > 0 ? TRADE_ARROW : TRADE_ARROW_OUT, x + 41, y + 5, 10, 9);
-        drawStack(graphics, offer.result(), x + 54, y + 2, mouseX, mouseY);
+    private void drawRecipe(GuiGraphicsExtractor graphics, ItemStack a, ItemStack b, ItemStack result, int x, int y, int mouseX, int mouseY) {
+        drawStack(graphics, a, x, y, mouseX, mouseY);
+        drawStack(graphics, b, x + 19, y, mouseX, mouseY);
+        graphics.text(font, ">", x + 38, y + 4, BUTTON_TEXT, true);
+        drawStack(graphics, result, x + 47, y, mouseX, mouseY);
+    }
+
+    private void drawOffer(GuiGraphicsExtractor graphics, ListedOffer offer, int x, int y, int width, int mouseX, int mouseY) {
+        boolean hot = inside(mouseX, mouseY, x, y, width, 19);
+        graphics.fill(x, y, x + width, y + 19, hot ? 0xFF555577 : ROW);
+        drawRecipe(graphics, offer.costA(), offer.costB(), offer.result(), x + 3, y + 2, mouseX, mouseY);
         Component uses = offer.usesLeft() > 0
                 ? Component.translatable("gui.villagermarket.max_uses", offer.usesLeft())
                 : Component.translatable("gui.villagermarket.locked");
-        graphics.text(this.font, uses, x + 74, y + 6, BUTTON_TEXT, true);
+        graphics.text(this.font, uses, x + width - 4 - font.width(uses), y + 6, BUTTON_TEXT, true);
     }
 
     private void drawOfferBar(GuiGraphicsExtractor graphics, int left, int top, int count) {
@@ -175,26 +177,29 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
             return;
         }
         int x = left + MarketScreenLogic.BAR_X;
-        int y = top + MarketScreenLogic.OFFER_Y;
+        int y = top + logic.listY;
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER_BACKGROUND, x, y, MarketScreenLogic.BAR_W, logic.listHeight);
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SCROLLER, x, top + logic.offerThumbY(count), MarketScreenLogic.BAR_W, logic.offerThumbH(count));
     }
 
-    private void drawButton(GuiGraphicsExtractor graphics, int x, int y, int width, int height, Component label, boolean hot) {
-        blitButton(graphics, x, y, width, height, hot);
-        int textX = x + (width - this.font.width(label)) / 2;
-        graphics.text(this.font, label, textX, y + (height - 8) / 2, BUTTON_TEXT, true);
+    private void blitButton(GuiGraphicsExtractor graphics, Identifier state, int x, int y, int width) {
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, state == BUTTON_DISABLED ? BUTTON_DISABLED : BUTTON, x, y, width, 20);
+        if (state == BUTTON_HIGHLIGHTED) {
+            graphics.fill(x + 1, y + 1, x + width - 1, y + 19, 0x66596ED6);
+        }
     }
 
-    private void blitButton(GuiGraphicsExtractor graphics, int x, int y, int width, int height, boolean hot) {
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, hot ? BUTTON_HIGHLIGHTED : BUTTON, x, y, width, height);
+    private void drawButton(GuiGraphicsExtractor graphics, int x, int y, int width, Component label, Identifier state) {
+        blitButton(graphics, state, x, y, width);
+        int color = state == BUTTON_DISABLED ? 0xFFA0A0A0 : state == BUTTON_HIGHLIGHTED ? 0xFFFFFFA0 : BUTTON_TEXT;
+        graphics.text(font, label, x + (width - font.width(label)) / 2, y + 6, color, true);
     }
 
     private void drawSimilar(GuiGraphicsExtractor graphics, int left, int top, int mouseX, int mouseY) {
         int x = left + MachineSlots.SIMILAR_X;
         int y = top + MachineSlots.SIMILAR_Y;
         boolean hot = this.menu.similar() || inside(mouseX, mouseY, x, y, MachineSlots.SIMILAR_SIZE, MachineSlots.SIMILAR_SIZE);
-        blitButton(graphics, x, y, MachineSlots.SIMILAR_SIZE, MachineSlots.SIMILAR_SIZE, hot);
+        blitButton(graphics, hot ? BUTTON_HIGHLIGHTED : BUTTON, x, y, MachineSlots.SIMILAR_SIZE);
         graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SIMILAR, x + 2, y + 2, 16, 16);
         if (inside(mouseX, mouseY, x, y, MachineSlots.SIMILAR_SIZE, MachineSlots.SIMILAR_SIZE)) {
             tip = Component.translatable(this.menu.similar() ? "gui.villagermarket.similar.on" : "gui.villagermarket.similar.off");
@@ -206,11 +211,11 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
         int y = top + MachineSlots.REDSTONE_Y;
         int size = MachineSlots.REDSTONE_SIZE;
         boolean hot = inside(mouseX, mouseY, x, y, size, size);
-        blitButton(graphics, x, y, size, size, hot);
+        blitButton(graphics, hot ? BUTTON_HIGHLIGHTED : BUTTON, x, y, size);
         RedstoneMode mode = this.menu.redstone();
-        ItemStack icon = mode == RedstoneMode.UNPOWERED ? REDSTONE_TORCH : REDSTONE_DUST;
-        graphics.item(icon, x + 2, y + 2);
+        graphics.item(mode == RedstoneMode.UNPOWERED ? REDSTONE_TORCH : REDSTONE_DUST, x + 2, y + 2);
         if (mode == RedstoneMode.IGNORED) {
+            graphics.nextStratum();
             for (int step = 0; step < 12; step++) {
                 graphics.fill(x + 3 + step, y + 4 + step, x + 6 + step, y + 7 + step, SLASH);
             }
@@ -248,7 +253,7 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
         return inside((int) mouseX, (int) mouseY, this.leftPos + MachineSlots.REDSTONE_X, this.topPos + MachineSlots.REDSTONE_Y, MachineSlots.REDSTONE_SIZE, MachineSlots.REDSTONE_SIZE);
     }
 
-    private static boolean inside(int mouseX, int mouseY, int x, int y, int width, int height) {
+    private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
         return mouseX >= x && mouseY >= y && mouseX < x + width && mouseY < y + height;
     }
 
@@ -269,6 +274,11 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         bind();
+        if (event.button() == 0 && inside(event.x(), event.y(), leftPos + MachineSlots.XP_X, topPos + MachineSlots.XP_Y, MachineSlots.XP_WIDTH, 20)) {
+            if (menu.orbCount() > 0) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, MarketAutomatonMenu.COLLECT);
+            return true;
+        }
+        if (event.button() != 0) return super.mouseClicked(event, doubleClick);
         if (similarHit(event.x(), event.y())) {
             Services.PLATFORM.sendToServer(new AutomatonPayloads.Similar());
             return true;
@@ -278,6 +288,7 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
             return true;
         }
         MarketScreenLogic.Click click = logic.browse(event.x(), event.y(), this.leftPos, this.topPos, this.menu.offers(), this.minecraft.player.getInventory());
+        if (click == MarketScreenLogic.Click.GROUP || click == MarketScreenLogic.Click.TOGGLE) logic.offerScroll = 0;
         if (click == MarketScreenLogic.Click.OFFER && logic.selected != null) {
             Services.PLATFORM.sendToServer(new AutomatonPayloads.Select(logic.selected.villagerId(), logic.selected.offerIndex()));
         }

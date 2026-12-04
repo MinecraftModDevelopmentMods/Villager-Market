@@ -4,12 +4,13 @@ import net.modcrafters.minecraft.villagermarket.ModContent;
 import net.modcrafters.minecraft.villagermarket.menu.MachineSlots;
 import net.modcrafters.minecraft.villagermarket.menu.MarketAutomatonMenu;
 import net.modcrafters.minecraft.villagermarket.network.MarketPayloads;
-import net.modcrafters.minecraft.villagermarket.platform.Services;
 import net.modcrafters.minecraft.villagermarket.search.JobSites;
 import net.modcrafters.minecraft.villagermarket.search.MarketSearch;
 import net.modcrafters.minecraft.villagermarket.trade.ArmedTrade;
 import net.modcrafters.minecraft.villagermarket.trade.ListedOffer;
 import net.modcrafters.minecraft.villagermarket.trade.TradeExecutor;
+import net.modcrafters.minecraft.villagermarket.trade.StoredOrbs;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
@@ -30,13 +31,16 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.List;
 //? if >=26.1 {
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
 //?} else {
+/*import net.minecraft.nbt.CompoundTag;
+*///?}
+//? if >=1.20.5 && <26.1 {
 /*import net.minecraft.core.HolderLookup;
-import net.minecraft.nbt.CompoundTag;
 *///?}
 
 public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyContainer, MenuProvider {
@@ -46,6 +50,7 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
     private final NonNullList<ItemStack> recipe = NonNullList.withSize(MachineSlots.COUNT, ItemStack.EMPTY);
     private RedstoneMode redstone = RedstoneMode.IGNORED;
     private boolean similar;
+    private final StoredOrbs orbs = new StoredOrbs();
     private int ticks;
     private boolean sawBinding;
     private boolean bound;
@@ -68,12 +73,16 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
         if (machine.ticks > 0) {
             return;
         }
-        if (machine.trade(server, pos)) {
+        if (machine.hasUsableSlots() && machine.trade(server, pos)) {
             machine.ticks = MachineSlots.COOLDOWN;
         }
     }
 
     public void arm(ItemStack costA, ItemStack costB, ItemStack result) {
+        // A newly selected supplier may have joined after another machine searched this tick.
+        if (getLevel() instanceof ServerLevel server) {
+            MarketSearch.invalidate(server);
+        }
         recipe.set(MachineSlots.INPUT_A, costA.copy());
         recipe.set(MachineSlots.INPUT_B, costB.copy());
         recipe.set(MachineSlots.OUTPUT, result.copy());
@@ -128,12 +137,22 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
         return recipe.get(MachineSlots.OUTPUT);
     }
 
+    // Counts belong to the live offer. Even one item may cover a discounted trade.
+    private boolean hasUsableSlots() {
+        if (!canPlaceItem(MachineSlots.INPUT_A, getItem(MachineSlots.INPUT_A))
+                || (!costB().isEmpty() && !canPlaceItem(MachineSlots.INPUT_B, getItem(MachineSlots.INPUT_B)))) {
+            return false;
+        }
+        ItemStack out = getItem(MachineSlots.OUTPUT);
+        return out.isEmpty() || (ArmedTrade.sameKind(out, result()) && out.getCount() < out.getMaxStackSize());
+    }
+
     private boolean trade(ServerLevel server, BlockPos pos) {
         Villager chosenVillager = null;
         MerchantOffer chosen = null;
         int bestA = Integer.MAX_VALUE;
         int bestB = Integer.MAX_VALUE;
-        for (Villager villager : MarketSearch.forAutomaton(server, pos)) {
+        for (Villager villager : MarketSearch.forTrade(server, pos)) {
             var offers = villager.getOffers();
             for (int index = 0; index < offers.size(); index++) {
                 MerchantOffer offer = offers.get(index);
@@ -174,17 +193,32 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
             return;
         }
         bound = now;
+        MarketSearch.invalidate(server);
         publishOffers(server);
     }
 
     private void publishOffers(ServerLevel server) {
+        List<MarketAutomatonMenu> viewers = viewers();
+        if (viewers.isEmpty()) {
+            return;
+        }
         List<ListedOffer> fresh = MarketAutomatonMenu.scan(server, this.worldPosition);
-        for (ServerPlayer player : server.players()) {
-            if (player.containerMenu instanceof MarketAutomatonMenu menu && menu.pos().equals(this.worldPosition)) {
-                menu.replace(fresh);
-                Services.PLATFORM.sendToPlayer(player, new MarketPayloads.Offers(fresh));
+        for (MarketAutomatonMenu menu : viewers) {
+            menu.replace(fresh);
+            menu.sendUpdate(new MarketPayloads.Offers(fresh));
+        }
+    }
+
+    public List<MarketAutomatonMenu> viewers() {
+        List<MarketAutomatonMenu> viewers = new ArrayList<>();
+        if (getLevel() instanceof ServerLevel server) {
+            for (ServerPlayer player : server.players()) {
+                if (player.containerMenu instanceof MarketAutomatonMenu menu && menu.views(this)) {
+                    viewers.add(menu);
+                }
             }
         }
+        return viewers;
     }
 
     private boolean payable(MerchantOffer offer) {
@@ -221,8 +255,32 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
             out.grow(give.getCount());
             setChanged();
         }
-        TradeExecutor.reward(villager, offer, Vec3.atCenterOf(this.worldPosition));
+        TradeExecutor.reward(villager, offer, orb -> {
+            if (orbs.add(orb.getValue())) {
+                orb.discard();
+                setChanged();
+            }
+        });
     }
+
+    public int orbCount() {
+        return orbs.size();
+    }
+
+    public void releaseOrbs(Vec3 at) {
+        if (getLevel() instanceof ServerLevel server && orbs.size() > 0) {
+            orbs.release(value -> server.addFreshEntity(new ExperienceOrb(server, at.x, at.y, at.z, value)));
+            setChanged();
+        }
+    }
+
+    //? if >=26.1 {
+    @Override
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        releaseOrbs(Vec3.atCenterOf(pos));
+        super.preRemoveSideEffects(pos, state);
+    }
+    //?}
 
     private boolean canPay(int slot, ItemStack cost) {
         ItemStack stack = getItem(slot);
@@ -251,6 +309,7 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
     @Override
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
+        orbs.load(input.getIntArray("StoredOrbs").orElseGet(() -> new int[0]));
         ContainerHelper.loadAllItems(input, items);
         ContainerHelper.loadAllItems(input.childOrEmpty("Recipe"), recipe);
         redstone = RedstoneMode.byId(input.getByteOr("Redstone", (byte) 0));
@@ -260,12 +319,13 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
     @Override
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
+        output.putIntArray("StoredOrbs", orbs.save());
         ContainerHelper.saveAllItems(output, items);
         ContainerHelper.saveAllItems(output.child("Recipe"), recipe);
         output.putByte("Redstone", (byte) redstone.ordinal());
         output.putByte("Similar", (byte) (similar ? 1 : 0));
     }
-    //?} else {
+    //?} else if >=1.20.5 {
     /*@Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider provider) {
         super.loadAdditional(tag, provider);
@@ -273,6 +333,7 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
         if (tag.contains("Recipe")) {
             ContainerHelper.loadAllItems(tag.getCompound("Recipe"), recipe, provider);
         }
+        orbs.load(tag.getIntArray("StoredOrbs"));
         redstone = RedstoneMode.byId(tag.getByte("Redstone"));
         similar = tag.getByte("Similar") != 0;
     }
@@ -284,8 +345,29 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
         CompoundTag recipeTag = new CompoundTag();
         ContainerHelper.saveAllItems(recipeTag, recipe, provider);
         tag.put("Recipe", recipeTag);
+        tag.putIntArray("StoredOrbs", orbs.save());
         tag.putByte("Redstone", (byte) redstone.ordinal());
         tag.putByte("Similar", (byte) (similar ? 1 : 0));
+    }
+    *///?} else {
+    /*@Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        ContainerHelper.loadAllItems(tag, items);
+        ContainerHelper.loadAllItems(tag.getCompound("Recipe"), recipe);
+        orbs.load(tag.getIntArray("StoredOrbs"));
+        redstone = RedstoneMode.byId(tag.getByte("Redstone"));
+        similar = tag.getBoolean("Similar");
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        ContainerHelper.saveAllItems(tag, items);
+        tag.put("Recipe", ContainerHelper.saveAllItems(new CompoundTag(), recipe));
+        tag.putIntArray("StoredOrbs", orbs.save());
+        tag.putByte("Redstone", (byte) redstone.ordinal());
+        tag.putBoolean("Similar", similar);
     }
     *///?}
 

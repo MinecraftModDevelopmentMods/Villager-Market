@@ -4,18 +4,24 @@ plugins {
     id("net.fabricmc.fabric-loom") version "1.18.1" apply false
     // see https://projects.neoforged.net/neoforged/moddevgradle for new versions
     id("net.neoforged.moddev") version "2.0.147" apply false
+    // The same plugin for Forge 1.20.1, which NeoForm doesn't cover: it runs Forge and plain Minecraft through MCP.
+    id("net.neoforged.moddev.legacyforge") version "2.0.147" apply false
 }
 
 stonecutter active "26.3"
 
-// Lets code check the loader with `//? if fabric` or `//? if neoforge`.
+// Lets code check the loader with `//? if fabric`, `//? if neoforge` or `//? if forge`.
 stonecutter parameters {
-    constants.match(branch.id.ifEmpty { "common" }, "common", "fabric", "neoforge")
+    constants.match(branch.id.ifEmpty { "common" }, "common", "fabric", "neoforge", "forge")
 
     // The source is written for 26.3; older versions get the old names back. Each replacement turns the
     // first name into the second at and after its version, and back again before it. The version thresholds
-    // are only checked against 1.21.1 and 26.3: confirm them before adding a version in between.
+    // are checked against 1.20.1, 1.21.1 and 26.3: confirm them before adding a version in between.
     replacements {
+        string(current.parsed >= "1.20.5") {
+            replace("isSameItemSameTags", "isSameItemSameComponents")
+            replace("net.modcrafters.minecraft.villagermarket.network.CustomPacketPayload", "net.minecraft.network.protocol.common.custom.CustomPacketPayload")
+        }
         string(current.parsed >= "1.21.11") {
             replace("ResourceLocation", "Identifier")
             // ResourceKey.location() was renamed with it. Other classes still have a location() on 26.3; CI's
@@ -56,7 +62,7 @@ subprojects {
     // The active version's merge writes this branch's shared sources. Other versions read those folders
     // while generating, so they have to wait for that write. Their own merge is not a dependency: running
     // it would copy the inactive version back over the shared sources.
-    if (parent != null) {
+    if (parent != null && parent!!.name != "forge") {
         val activeNode = parent!!.project("26.3")
         if (path != activeNode.path) {
             val activeMerge = activeNode.tasks.named("stonecutterMerge")
@@ -71,11 +77,21 @@ subprojects {
     }
 }
 
-// Builds every loader jar and copies them to build/libs/<mod version>/ (the common jars aren't mods).
+// Bridge to the standalone wrapper without loading ForgeGradle 3 into this build.
+project(":forge") {
+    apply(plugin = "java-base")
+    apply(from = "legacy-runs.gradle")
+}
+
+// Collect only runtime artifacts, including the two reobfuscated Forge builds.
 tasks.register<Copy>("collectJars") {
     group = "build"
-    val jars = stonecutter.tasks.named<Jar>("jar") { branch.id.isNotEmpty() }
-    dependsOn(jars.map { it.values })
+    val jars = stonecutter.tasks.named<Jar>("jar") { branch.id.isNotEmpty() && branch.id != "forge" }
+    val reobfJars = stonecutter.tasks.named<Jar>("reobfJar") { branch.id == "forge" }
+    dependsOn(jars.map { it.values }, reobfJars.map { it.values })
     from(jars.map { it.values.map { jar -> jar.flatMap(Jar::getArchiveFile) } })
+    from(reobfJars.map { it.values.map { jar -> jar.flatMap(Jar::getArchiveFile) } })
+    dependsOn(":forge:runLegacyBuild")
+    from("legacy/forge-1.12.2/build/libs/villagermarket-forge-1.12.2-${project.version}.jar")
     into(layout.buildDirectory.dir("libs/${project.version}"))
 }

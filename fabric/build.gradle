@@ -62,3 +62,10 @@ sourceSets.configureEach {
         }
     }
 }
+
+// Keep the test entry point available to Loom, but out of the packaged metadata.
+jar {
+    filesMatching('fabric.mod.json') {
+        filter { String line -> line.contains('"fabric-gametest"') ? null : line }
+    }
+}

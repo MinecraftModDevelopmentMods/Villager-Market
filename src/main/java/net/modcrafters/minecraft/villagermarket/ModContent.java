@@ -22,19 +22,19 @@ import net.minecraft.world.inventory.MenuType;
 
 public final class ModContent {
     public static final ResourceKey<net.minecraft.world.level.block.Block> MARKET_ID = ResourceKey.create(
-            Registries.BLOCK, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "villager_market"));
+            Registries.BLOCK, id("villager_market"));
     public static final ResourceKey<Item> MARKET_ITEM_ID = ResourceKey.create(
-            Registries.ITEM, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "villager_market"));
+            Registries.ITEM, id("villager_market"));
     public static final ResourceKey<MenuType<?>> MENU_ID = ResourceKey.create(
-            Registries.MENU, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "villager_market"));
+            Registries.MENU, id("villager_market"));
     public static final ResourceKey<net.minecraft.world.level.block.Block> AUTOMATON_ID = ResourceKey.create(
-            Registries.BLOCK, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "market_automaton"));
+            Registries.BLOCK, id("market_automaton"));
     public static final ResourceKey<Item> AUTOMATON_ITEM_ID = ResourceKey.create(
-            Registries.ITEM, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "market_automaton"));
+            Registries.ITEM, id("market_automaton"));
     public static final ResourceKey<MenuType<?>> AUTOMATON_MENU_ID = ResourceKey.create(
-            Registries.MENU, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "market_automaton"));
+            Registries.MENU, id("market_automaton"));
     public static final ResourceKey<CreativeModeTab> TAB_ID = ResourceKey.create(
-            Registries.CREATIVE_MODE_TAB, Identifier.fromNamespaceAndPath(Constants.MOD_ID, "villagermarket"));
+            Registries.CREATIVE_MODE_TAB, id("villagermarket"));
 
     public static MarketBlock MARKET;
     public static BlockItem MARKET_ITEM;
@@ -44,6 +44,13 @@ public final class ModContent {
 
     private static MenuType<VillagerMarketMenu> menu;
     private static MenuType<MarketAutomatonMenu> automatonMenu;
+
+    private static Identifier id(String path) {
+        //? if >=1.20.5 {
+        return Identifier.fromNamespaceAndPath(Constants.MOD_ID, path);
+        //?} else
+        //return new Identifier(Constants.MOD_ID, path);
+    }
 
     private ModContent() {
     }

@@ -30,6 +30,7 @@ neoForge {
         }
         gameTestServer {
             type = 'gameTestServer'
+            systemProperty('villagermarket.gameTests', 'true')
             gameDirectory = this.mkdir(this.file('runs/gametest'))
         }
     }

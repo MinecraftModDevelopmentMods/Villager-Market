@@ -8,10 +8,6 @@ displayName = "${mod_name}"
 credits = "${credits}"
 authors = "${mod_author}"
 description = '''${description}'''
-[[mixins]]
-config = "${mod_id}.mixins.json"
-[[mixins]]
-config = "${mod_id}.neoforge.mixins.json"
 [[dependencies.${mod_id}]]
 modId = "neoforge"
 type = "required"

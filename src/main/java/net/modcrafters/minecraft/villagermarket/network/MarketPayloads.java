@@ -5,9 +5,11 @@ import net.modcrafters.minecraft.villagermarket.menu.VillagerMarketMenu;
 import net.modcrafters.minecraft.villagermarket.platform.Services;
 import net.modcrafters.minecraft.villagermarket.trade.ListedOffer;
 import net.modcrafters.minecraft.villagermarket.trade.TradeExecutor;
+//? if >=1.20.5 {
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+//?}
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -20,6 +22,7 @@ public final class MarketPayloads {
     }
 
     public record Offers(List<ListedOffer> offers) implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<Offers> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "offers"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Offers> STREAM_CODEC = StreamCodec.composite(
                 ListedOffer.LIST_CODEC, Offers::offers, Offers::new);
@@ -28,9 +31,11 @@ public final class MarketPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public record Trade(int villagerId, int offerIndex, int uses) implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<Trade> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "trade"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Trade> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.INT, Trade::villagerId,
@@ -42,6 +47,7 @@ public final class MarketPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public static void handleTrade(ServerPlayer player, Trade trade) {

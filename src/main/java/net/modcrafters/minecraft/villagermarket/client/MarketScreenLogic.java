@@ -2,7 +2,6 @@ package net.modcrafters.minecraft.villagermarket.client;
 
 import net.modcrafters.minecraft.villagermarket.trade.ListedOffer;
 import net.modcrafters.minecraft.villagermarket.trade.MainSlots;
-import net.modcrafters.minecraft.villagermarket.trade.TradeMath;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 
@@ -39,6 +38,7 @@ public final class MarketScreenLogic {
     public static final int BAR_W = 6;
     public static final int BAR_X = WIDTH - 4 - BAR_W;
 
+    public int listY = OFFER_Y;
     public int listHeight = OFFER_H;
     public int showY = SHOW_Y;
     public boolean showAll = true;
@@ -61,7 +61,7 @@ public final class MarketScreenLogic {
     public List<ListedOffer> visible(List<ListedOffer> offers, Inventory inventory) {
         List<ListedOffer> shown = new ArrayList<>();
         for (ListedOffer offer : offers) {
-            if (!selectedGroup.isEmpty() && !selectedGroup.equals(offer.groupKey())) {
+            if (!singleVillager && !selectedGroup.isEmpty() && !selectedGroup.equals(offer.groupKey())) {
                 continue;
             }
             if (!showAll && affordable(offer, inventory) <= 0) {
@@ -102,7 +102,7 @@ public final class MarketScreenLogic {
         int thumb = offerThumbH(count);
         int travel = Math.max(1, listHeight - thumb);
         int max = Math.max(1, count - offerRows());
-        return OFFER_Y + offerScroll * travel / max;
+        return listY + offerScroll * travel / max;
     }
 
     public int offerThumbH(int count) {
@@ -110,7 +110,7 @@ public final class MarketScreenLogic {
     }
 
     public boolean pressBar(int x, int y, int count) {
-        if (!offerBar(count) || !inside(x, y, BAR_X, OFFER_Y, BAR_W, listHeight)) {
+        if (!offerBar(count) || !inside(x, y, BAR_X, listY, BAR_W, listHeight)) {
             return false;
         }
         draggingBar = true;
@@ -128,7 +128,7 @@ public final class MarketScreenLogic {
         int thumb = offerThumbH(count);
         int travel = Math.max(1, listHeight - thumb);
         int max = Math.max(1, count - offerRows());
-        offerScroll = clamp(y - barGrab - OFFER_Y, travel);
+        offerScroll = clamp(y - barGrab - listY, travel);
         offerScroll = offerScroll * max / travel;
     }
 
@@ -137,15 +137,11 @@ public final class MarketScreenLogic {
     }
 
     public int held(Inventory inventory, ItemStack cost) {
-        return count(inventory, cost);
+        return MainSlots.count(inventory, cost);
     }
 
     public int affordable(ListedOffer offer, Inventory inventory) {
-        boolean hasSecond = !offer.costB().isEmpty();
-        return TradeMath.affordableUses(
-                count(inventory, offer.costA()), offer.costA().getCount(),
-                hasSecond ? count(inventory, offer.costB()) : 0, offer.costB().getCount(),
-                hasSecond, offer.usesLeft());
+        return MainSlots.affordableUses(inventory, offer.costA(), offer.costB(), offer.usesLeft());
     }
 
     public void onOffers(List<ListedOffer> offers) {
@@ -190,8 +186,8 @@ public final class MarketScreenLogic {
     }
 
     private Click browseAt(int x, int y, List<ListedOffer> offers, Inventory inventory) {
-        if (!singleVillager && inside(x, y, GROUP_X, GROUP_Y, GROUP_W, listHeight)) {
-            int index = groupScroll + (y - GROUP_Y) / GROUP_ROW;
+        if (!singleVillager && inside(x, y, GROUP_X, listY, GROUP_W, listHeight)) {
+            int index = groupScroll + (y - listY) / GROUP_ROW;
             List<String> groups = groups(offers);
             if (index == 0) {
                 selectedGroup = "";
@@ -205,8 +201,8 @@ public final class MarketScreenLogic {
         if (pressBar(x, y, shown.size())) {
             return Click.BAR;
         }
-        if (inside(x, y, offerX(), OFFER_Y, offerWidth(shown.size()), listHeight)) {
-            int index = offerScroll + (y - OFFER_Y) / OFFER_ROW;
+        if (inside(x, y, offerX(), listY, offerWidth(shown.size()), listHeight)) {
+            int index = offerScroll + (y - listY) / OFFER_ROW;
             selected = index >= 0 && index < shown.size() ? shown.get(index) : null;
             return Click.OFFER;
         }
@@ -217,10 +213,10 @@ public final class MarketScreenLogic {
         int x = (int) mouseX - left;
         int y = (int) mouseY - top;
         int step = delta > 0 ? -1 : 1;
-        if (!singleVillager && inside(x, y, GROUP_X, GROUP_Y, GROUP_W, listHeight)) {
+        if (!singleVillager && inside(x, y, GROUP_X, listY, GROUP_W, listHeight)) {
             int visible = Math.max(1, listHeight / GROUP_ROW);
             groupScroll = clamp(groupScroll + step, groupCount + 1 - visible);
-        } else if (inside(x, y, offerX(), OFFER_Y, BAR_X + BAR_W - offerX(), listHeight)) {
+        } else if (inside(x, y, offerX(), listY, BAR_X + BAR_W - offerX(), listHeight)) {
             offerScroll = clamp(offerScroll + step, offerCount - offerRows());
         }
     }
@@ -231,16 +227,6 @@ public final class MarketScreenLogic {
 
     private static boolean inside(int x, int y, int boxX, int boxY, int width, int height) {
         return x >= boxX && y >= boxY && x < boxX + width && y < boxY + height;
-    }
-
-    private static int count(Inventory inventory, ItemStack cost) {
-        int have = 0;
-        for (ItemStack stack : MainSlots.of(inventory)) {
-            if (ItemStack.isSameItemSameComponents(stack, cost)) {
-                have += stack.getCount();
-            }
-        }
-        return have;
     }
 
     public enum Click {
