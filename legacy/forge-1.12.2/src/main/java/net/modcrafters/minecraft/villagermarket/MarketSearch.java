@@ -26,10 +26,15 @@ final class MarketSearch {
     }
 
     static List<MarketOffer> offers(World world, BlockPos pos, boolean stall, EntityPlayer customer) {
+        return offers(world, pos, stall, customer, null);
+    }
+
+    static List<MarketOffer> offers(World world, BlockPos pos, boolean stall, EntityPlayer customer,
+            java.util.UUID occupant) {
         AxisAlignedBB area = stall ? new AxisAlignedBB(pos.up(), pos.add(1, 4, 1)) : villageBounds(world, pos);
         List<EntityVillager> candidates = world.getEntitiesWithinAABB(EntityVillager.class, area,
                 v -> v != null && v.isEntityAlive() && world.isBlockLoaded(v.getPosition())
-                        && (!stall || inColumn(pos, v)));
+                        && (!stall || inColumn(pos, v) && (occupant == null || occupant.equals(v.getUniqueID()))));
         if (stall) {
             candidates.sort(Comparator.comparingInt((EntityVillager v) -> MathHelper.floor(v.posY))
                     .thenComparingDouble(v -> v.getDistanceSq(pos.getX() + .5, v.posY, pos.getZ() + .5))

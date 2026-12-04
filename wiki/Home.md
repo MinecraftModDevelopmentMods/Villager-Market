@@ -53,13 +53,13 @@ The machine makes at most one purchase every eight ticks. It waits if a payment 
 
 ## Choose who supplies the trade
 
-**Minecraft 1.20.1 and later.** Both blocks follow villagers linked to the village by a bed, bell or job site. Put the automaton directly under a job site to limit it to the owner. An unclaimed job site pauses trading. Remove the job site to return to the village list.
+**Minecraft 1.20.1 and later.** Both blocks follow villagers linked to the village by a bed, bell or job site. An automaton checks the blocks one, two and three spaces straight above it. The first job site wins, even through a solid floor. Place a floor block at +1 and a claimed lectern at +2 to trade only with its librarian. An unclaimed nearer job site pauses trading. Clear all job sites from those three positions to return to village trading. Check for overhead workstations when upgrading an existing setup.
 
 **Forge 1.12.2.** The manual market and **Village** mode use the nearest village's center and radius. Without a nearby village they search up to 16 blocks on each axis. Only loaded villagers can trade.
 
 ### Build two stalls side by side on 1.12.2
 
-Put two automatons next to each other and switch each to **Stall**. Place a solid counter on each machine and a villager on each counter. Each villager's feet are now two blocks above its machine.
+Put two automatons next to each other. Open each one and click **Village** at the top right to switch to **Stall**. Place a solid counter on each machine and a villager on each counter. Each villager's feet are now two blocks above its machine.
 
 | Height above the machine | Example |
 | --- | --- |
@@ -71,6 +71,12 @@ Put two automatons next to each other and switch each to **Stall**. Place a soli
 Only villagers directly above the machine count. The lowest eligible villager wins. At the same height, the one closest to the center wins, with a stable tie-breaker. A locked or different trade still keeps that villager in charge. The machine never buys from the next stall.
 
 **No villager above** means the machine is waiting. It keeps its payment and selected trade. A replacement can resume that trade. Switch back to **Village** to restore the profession list and Similar preference.
+
+### Keep a villager behind the counter
+
+Click the **open padlock** immediately left of **Stall** to hold the current villager in the center of their standing block. An empty stall waits for its first eligible villager. Give them solid footing and headroom. The machine remembers its choice across restarts and holds the villager even if trading is paused. If the villager dies, the lock waits for a replacement. Each nearby player sees the villager face them locally.
+
+Click the **closed padlock** to release the villager and keep Stall mode. Switching to Village or breaking the automaton also releases them. Existing stalls start unlocked. The **[locked]** label on an offer refers to trade stock.
 
 ## Build from source
 

@@ -6,9 +6,12 @@ import net.modcrafters.minecraft.villagermarket.trade.StoredOrbs;
 import net.minecraft.entity.passive.EntityVillager;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.play.server.SPacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ITickable;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.village.MerchantRecipe;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.capabilities.Capability;
@@ -18,12 +21,17 @@ import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemStackHandler;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 public final class AutomatonTile extends TileEntity implements ITickable {
     enum Power { IGNORED, POWERED, UNPOWERED }
 
     boolean stall;
     boolean similar;
+    boolean lockEnabled;
+    private UUID occupant;
+    private double feetY;
     Power power = Power.IGNORED;
     MerchantRecipe armed;
     private int cooldown;
@@ -73,7 +81,79 @@ public final class AutomatonTile extends TileEntity implements ITickable {
     }
 
     List<MarketOffer> offers() {
-        return MarketSearch.offers(world, pos, stall, FakePlayerFactory.getMinecraft((WorldServer) world));
+        return MarketSearch.offers(world, pos, stall, FakePlayerFactory.getMinecraft((WorldServer) world), occupant);
+    }
+
+    void setLock(boolean enabled) {
+        lockEnabled = stall && enabled;
+        if (!lockEnabled) bind(null);
+        else holdOccupant();
+        markDirty();
+    }
+
+    boolean holds(EntityVillager villager) {
+        return villager.getUniqueID().equals(occupant);
+    }
+
+    private void bind(EntityVillager villager) {
+        UUID next = villager == null ? null : villager.getUniqueID();
+        if (Objects.equals(occupant, next)) return;
+        occupant = next;
+        feetY = villager == null ? 0 : villager.posY;
+        markDirty();
+        world.notifyBlockUpdate(pos, world.getBlockState(pos), world.getBlockState(pos), 2);
+    }
+
+    // The machine holds the position. Never persist NoAI or movement changes on the villager.
+    private void holdOccupant() {
+        Entity candidate;
+        if (occupant == null) {
+            List<MarketOffer> rows = offers();
+            if (rows.isEmpty()) return;
+            candidate = world.getEntityByID(rows.get(0).villager);
+        } else {
+            candidate = ((WorldServer) world).getEntityFromUuid(occupant);
+        }
+        if (!(candidate instanceof EntityVillager) || !candidate.isEntityAlive() || candidate.isRiding()) {
+            bind(null);
+            return;
+        }
+        EntityVillager v = (EntityVillager) candidate;
+        double x = pos.getX() + .5, z = pos.getZ() + .5;
+        double y = occupant == null ? v.posY : feetY;
+        if (!(y >= pos.getY() + 1 && y < pos.getY() + 4) || v.getDistanceSq(x, y, z) > 1) {
+            bind(null);
+            return;
+        }
+        AxisAlignedBB box = v.getEntityBoundingBox().offset(x - v.posX, y - v.posY, z - v.posZ);
+        // A new obstruction or a removed counter must not trap a villager in midair.
+        if (world.collidesWithAnyBlock(box) || !world.collidesWithAnyBlock(box.offset(0, -.01, 0))) {
+            bind(null);
+            return;
+        }
+        bind(v);
+        v.getNavigator().clearPath();
+        v.motionX = v.motionY = v.motionZ = 0;
+        v.setPosition(x, y, z);
+    }
+
+    // Tracking clients only need the identity for the local look-at effect.
+    @Override public NBTTagCompound getUpdateTag() {
+        NBTTagCompound tag = super.writeToNBT(new NBTTagCompound());
+        if (occupant != null) tag.setUniqueId("Occupant", occupant);
+        return tag;
+    }
+
+    @Override public void handleUpdateTag(NBTTagCompound tag) {
+        occupant = tag.hasUniqueId("Occupant") ? tag.getUniqueId("Occupant") : null;
+    }
+
+    @Override public SPacketUpdateTileEntity getUpdatePacket() {
+        return new SPacketUpdateTileEntity(pos, 0, getUpdateTag());
+    }
+
+    @Override public void onDataPacket(NetworkManager network, SPacketUpdateTileEntity packet) {
+        handleUpdateTag(packet.getNbtCompound());
     }
 
     void arm(MerchantRecipe live) {
@@ -82,7 +162,12 @@ public final class AutomatonTile extends TileEntity implements ITickable {
     }
 
     @Override public void update() {
-        if (world.isRemote || armed == null) return;
+        if (world.isRemote) return;
+        if (stall && lockEnabled) {
+            holdOccupant();
+            if (occupant == null) return;
+        }
+        if (armed == null) return;
         if (power != Power.IGNORED && world.isBlockPowered(pos) != (power == Power.POWERED)) return;
         if (cooldown > 0) {
             cooldown--;
@@ -144,6 +229,7 @@ public final class AutomatonTile extends TileEntity implements ITickable {
         data.setString("Mode", stall ? "stall" : "village");
         data.setString("Redstone", power.name());
         data.setBoolean("Similar", similar);
+        data.setBoolean("LockEnabled", lockEnabled);
         if (armed != null) data.setTag("Armed", armed.writeToTags());
         return data;
     }
@@ -156,6 +242,10 @@ public final class AutomatonTile extends TileEntity implements ITickable {
     @Override public NBTTagCompound writeToNBT(NBTTagCompound tag) {
         super.writeToNBT(tag);
         tag.merge(settings());
+        if (occupant != null) {
+            tag.setUniqueId("Occupant", occupant);
+            tag.setDouble("FeetY", feetY);
+        }
         tag.setIntArray("StoredOrbs", orbs.save());
         tag.setTag("Inventory", items.serializeNBT());
         tag.setInteger("Cooldown", cooldown);
@@ -166,6 +256,9 @@ public final class AutomatonTile extends TileEntity implements ITickable {
         super.readFromNBT(tag);
         stall = "stall".equals(tag.getString("Mode"));
         similar = tag.getBoolean("Similar");
+        lockEnabled = stall && tag.getBoolean("LockEnabled");
+        occupant = lockEnabled && tag.hasUniqueId("Occupant") ? tag.getUniqueId("Occupant") : null;
+        feetY = tag.getDouble("FeetY");
         orbs.load(tag.getIntArray("StoredOrbs"));
         power = readPower(tag);
         armed = tag.hasKey("Armed", 10) ? new MerchantRecipe(tag.getCompoundTag("Armed")) : null;

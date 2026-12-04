@@ -347,9 +347,17 @@ public final class MarketGameTests {
         int neighborCount = neighborDeal.getCostA().getCount();
         helper.assertTrue(ownerCount > neighborCount, "the owner's offer was not more expensive");
         Villager owner = villagerAt(helper, ownerDeal, 2, 2, 1);
-        claim(helper, owner, 6, 2, 1);
+        helper.setBlock(at.above(), Blocks.STONE);
+        claim(helper, owner, 6, 4, 1);
         Villager neighbor = villagerAt(helper, neighborDeal, 3, 2, 1);
         MarketAutomatonBlockEntity machine = machine(helper, at);
+        BlockPos absolute = helper.absolutePos(at);
+        helper.setBlock(at.above(2), Blocks.LECTERN);
+        helper.assertTrue(MarketAutomatonMenu.scan(helper.getLevel(), absolute).isEmpty(), "skipped nearer unclaimed site");
+        claim(helper, neighbor, 6, 3, 1);
+        var nearby = MarketAutomatonMenu.scan(helper.getLevel(), absolute);
+        helper.assertTrue(nearby.size() == 1 && nearby.get(0).villagerId() == neighbor.getId(), "wrong +2 owner");
+        helper.setBlock(at.above(2), Blocks.STONE);
         machine.arm(ownerDeal.getCostA(), ItemStack.EMPTY, ownerDeal.getResult());
         machine.setSimilar(true);
         machine.setItem(MachineSlots.INPUT_A, new ItemStack(Items.PRISMARINE_CRYSTALS, ownerCount));
@@ -363,10 +371,12 @@ public final class MarketGameTests {
     public static void unclaimedJobSiteDoesNotTrade(GameTestHelper helper) {
         BlockPos at = new BlockPos(6, 1, 1);
         helper.setBlock(at, ModContent.automatonBlock());
-        helper.setBlock(new BlockPos(6, 2, 1), Blocks.LECTERN);
+        helper.setBlock(at.above(4), Blocks.LECTERN);
         Villager villager = villager(helper, offer(new Cost(Items.RABBIT_FOOT), new ItemStack(Items.BREAD), 4, 0.0f, 0));
         MarketAutomatonBlockEntity machine = machine(helper, at);
         MerchantOffer deal = villager.getOffers().get(0);
+        helper.assertTrue(!MarketAutomatonMenu.scan(helper.getLevel(), helper.absolutePos(at)).isEmpty(), "+4 blocked village");
+        helper.setBlock(at.above(), Blocks.LECTERN);
         machine.arm(deal.getCostA(), ItemStack.EMPTY, deal.getResult());
         machine.setItem(MachineSlots.INPUT_A, new ItemStack(Items.RABBIT_FOOT));
         tick(helper, machine, helper.absolutePos(at));

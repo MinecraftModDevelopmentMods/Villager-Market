@@ -94,7 +94,7 @@ final class StandChecks {
         if (world.getMinecraftServer().isDedicatedServer()) {
             AutomatonContainer menu = view(player, tile);
             menu.changes();
-            for (int action : new int[]{AutomatonContainer.SIMILAR, AutomatonContainer.POWER, AutomatonContainer.MODE, 0}) {
+            for (int action : new int[]{AutomatonContainer.SIMILAR, AutomatonContainer.POWER, AutomatonContainer.MODE, AutomatonContainer.LOCK, 0}) {
                 menu.act(player, menu.revision, action);
                 check(menu.changes() != null, "control " + action);
             }
@@ -120,12 +120,18 @@ final class StandChecks {
         else if (stage == 2) click.invoke(screen, x + 190, y + 8, 0);
         else if (stage == 3) {
             check("Bea".equals(screen.title()), "stall title");
-            click.invoke(screen, x + 20, y + 34, 0);
+            click.invoke(screen, x + 164, y + 12, 0);
         } else if (stage == 4) {
+            AutomatonTile clientTile = (AutomatonTile) mc.world.getTileEntity(STAND);
+            EntityVillager bea = mc.world.getEntitiesWithinAABB(EntityVillager.class,
+                    new AxisAlignedBB(STAND.up(2))).stream().filter(v -> "Bea".equals(v.getCustomNameTag())).findFirst().orElse(null);
+            if (bea == null || !clientTile.holds(bea)) return false;
+            click.invoke(screen, x + 20, y + 34, 0);
+        } else if (stage == 5) {
             if (!"No villager above".equals(screen.title()) || mc.player.openContainer.getSlot(0).getStack().getCount() != 7) return false;
             check(menu.armed != null && menu.armed.hasSecondItemToBuy(), "empty stall retained selection");
             click.invoke(screen, x + 190, y + 8, 0);
-        } else if (stage == 5) {
+        } else if (stage == 6) {
             if (!"Market Automaton".equals(screen.title())) return false;
             click.invoke(screen, x + 190, y + 8, 0);
         } else return "Replacement".equals(screen.title()) && menu.armed != null;
@@ -137,10 +143,13 @@ final class StandChecks {
         AutomatonTile tile = (AutomatonTile) world.getTileEntity(STAND);
         if (tile.armed == null) return;
         if (!moved) {
+            check(tile.lockEnabled, "Lock button");
             moved = true;
             tile.items.setStackInSlot(0, new ItemStack(Items.EMERALD, 7));
             world.getEntityByID(tile.offers().get(0).villager).setDead();
-        } else if (stage == 6 && tile.stall && !returned) {
+        } else if (stage == 7 && tile.stall && !returned) {
+            check(!tile.lockEnabled, "Village mode must release lock");
+            tile.setLock(true);
             returned = true;
             merchant(world, STAND.up(2), "Replacement", deal(2));
         }
@@ -161,6 +170,7 @@ final class StandChecks {
             AutomatonTile tile = (AutomatonTile) world.getTileEntity(pos);
             check(tile.stall == pos.equals(STAND) && tile.similar == tile.stall
                     && tile.power == AutomatonTile.Power.POWERED, "saved controls");
+            check(tile.lockEnabled == tile.stall, "saved stall lock");
             check(tile.armed != null && tile.armed.writeToTags().equals(deal(2).writeToTags()), "saved recipe");
             check(ItemStack.areItemStacksEqual(tile.items.getStackInSlot(0), new ItemStack(Items.EMERALD, 7))
                     && ItemStack.areItemStacksEqual(tile.items.getStackInSlot(1), new ItemStack(Items.PAPER, 3))
@@ -219,6 +229,20 @@ final class StandChecks {
         neighbor.setPosition(-7.99, 111, -8.5);
         check(!tile.stall && tile.offers().size() == 2, "unexpected automatic binding");
         tile.stall = true;
+        near.setNoAI(false);
+        near.setPosition(-8.2, 111, -8.7);
+        tile.setLock(true);
+        check(tile.holds(near) && near.posX == -8.5 && near.posZ == -8.5, "lock did not center");
+        raw.readFromNBT(raw.writeToNBT(new NBTTagCompound()));
+        near.setPosition(-8.8, 111, -8.5);
+        ticks(tile, 1);
+        check(tile.holds(near) && near.posX == -8.5 && !near.isAIDisabled(), "saved lock or AI");
+        tile.setLock(false);
+        near.setPosition(-8.2, 111, -8.5);
+        ticks(tile, 1);
+        check(!tile.holds(near) && near.posX == -8.2 && !near.isAIDisabled(), "unlock");
+        near.setNoAI(true);
+        near.setPosition(-8.5, 111, -8.5);
         AutomatonTile adjacent = install(world, pos.east());
         adjacent.stall = true;
         winner(adjacent, neighbor);
@@ -292,7 +316,13 @@ final class StandChecks {
         }
         check(tile.items.getStackInSlot(0).getCount() == 16 && tile.items.getStackInSlot(1).getCount() == 12
                 && tile.items.getStackInSlot(2).isEmpty(), "empty stall consumed payment");
+        tile.power = AutomatonTile.Power.POWERED;
+        first.act(player, first.revision, AutomatonContainer.LOCK);
+        second.act(other, second.revision, AutomatonContainer.LOCK);
+        check(tile.lockEnabled, "stale second viewer unlocked an empty stall");
         EntityVillager next = merchant(world, pos.up(2), "Next", deal(2));
+        ticks(tile, 1);
+        check(tile.holds(next), "empty lock did not catch next villager");
         viewers(first, second, "Next");
         world.setBlockState(pos.down(), Blocks.REDSTONE_BLOCK.getDefaultState());
         tile.power = AutomatonTile.Power.UNPOWERED;
@@ -318,7 +348,8 @@ final class StandChecks {
         check(port(raw, EnumFacing.DOWN).extractItem(0, 1, true).getItem() == Items.APPLE, "bottom extraction");
         viewers(first, second, "Next");
         first.act(player, first.revision, AutomatonContainer.MODE);
-        check(!tile.stall && tile.similar && first.changes().equals(second.changes()), "return to Village");
+        check(!tile.stall && !tile.lockEnabled && !tile.holds(next) && tile.similar
+                && first.changes().equals(second.changes()), "return to Village");
         tile.power = AutomatonTile.Power.POWERED;
         ticks(tile, 12);
         tile.power = AutomatonTile.Power.IGNORED;

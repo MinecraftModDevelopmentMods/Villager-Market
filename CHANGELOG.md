@@ -8,6 +8,8 @@ After publishing, the action prepares the next development version and archives 
 
 ## Unreleased
 
+- On Forge 1.12.2, switch a Market Automaton to Stall and click the open padlock to hold the first eligible villager at the center of the block. Click the closed padlock, switch to Village or break the machine to release them. Nearby players each see the villager turn toward them.
+- On 1.20.1 and later, hide an automaton under the floor. It uses the nearest job site one to three blocks straight above it, even through solid blocks. An unclaimed nearer site pauses trading. Check existing village-wide machines for job sites overhead.
 - The regular Villager Market now follows the 1.21.1 layout on all supported versions. Forge 1.12.2 adds a draggable offer scrollbar and shows how many of each payment item you carry beside the purchase buttons. Forge 1.20.1 uses vanilla widgets and trade arrows.
 - Market Automatons now store trade XP. Use **Collect** to release the orbs at your feet. Breaking the machine drops any unclaimed XP. On Forge 1.12.2, **Show All** now sits under the profession list.
 - Minecraft 1.20.1, 1.21.1 and 26.3 now use the 1.12.2 automaton layout, including the selected trade preview and a live Village or Job site indicator. Workstation binding remains automatic.

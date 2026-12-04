@@ -15,7 +15,7 @@ import net.minecraftforge.items.SlotItemHandler;
 import java.util.List;
 
 final class AutomatonContainer extends Container {
-    static final int MODE = -1, POWER = -2, SIMILAR = -3, COLLECT = -4;
+    static final int MODE = -1, POWER = -2, SIMILAR = -3, COLLECT = -4, LOCK = -5;
     static final int MACHINE_Y = 130;
     private final EntityPlayer owner;
     private final AutomatonTile tile;
@@ -113,9 +113,14 @@ final class AutomatonContainer extends Container {
             if (action >= live.size() || !last.equals(snapshot(live))) return;
             tile.arm(live.get(action).recipe);
         } else {
-            if (tile.stall != "stall".equals(last.getString("Mode"))) return;
-            if (action == MODE) tile.stall = !tile.stall;
-            else if (action == POWER) {
+            if (player.isSpectator() || tile.stall != "stall".equals(last.getString("Mode"))) return;
+            if (action == MODE) {
+                tile.stall = !tile.stall;
+                if (!tile.stall) tile.setLock(false);
+            } else if (action == LOCK && tile.stall) {
+                if (tile.lockEnabled != last.getBoolean("LockEnabled")) return;
+                tile.setLock(!tile.lockEnabled);
+            } else if (action == POWER) {
                 AutomatonTile.Power[] values = AutomatonTile.Power.values();
                 tile.power = values[(tile.power.ordinal() + 1) % values.length];
             } else if (action == SIMILAR && !tile.stall) tile.similar = !tile.similar;

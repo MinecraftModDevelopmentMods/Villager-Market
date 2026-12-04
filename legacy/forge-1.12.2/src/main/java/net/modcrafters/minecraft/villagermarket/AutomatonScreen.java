@@ -1,6 +1,7 @@
 package net.modcrafters.minecraft.villagermarket;
 
 import net.minecraft.client.gui.GuiButton;
+import net.minecraft.client.gui.GuiLockIconButton;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderHelper;
@@ -30,10 +31,11 @@ final class AutomatonScreen extends GuiContainer {
     private final List<String> groups = new ArrayList<>();
     private final List<MarketOffer> offers = new ArrayList<>();
     private String group = "";
-    private boolean stall, similar, showAll = true;
+    private boolean stall, lockEnabled, similar, showAll = true;
     private int groupScroll, scroll;
     private AutomatonTile.Power redstone = AutomatonTile.Power.IGNORED;
     private GuiButton mode, filter, match, power, collect;
+    private GuiLockIconButton lock;
     private int orbCount;
     private ItemStack hovered = ItemStack.EMPTY;
 
@@ -47,6 +49,8 @@ final class AutomatonScreen extends GuiContainer {
     @Override public void initGui() {
         super.initGui();
         mode = addButton(new GuiButton(0, guiLeft + 178, guiTop + 2, 70, 20, ""));
+        lock = addButton(new GuiLockIconButton(5, guiLeft + 154, guiTop + 2));
+        lock.visible = stall;
         filter = addButton(new GuiButton(1, guiLeft + 8, guiTop + BUTTON_Y, 88, 20, ""));
         collect = addButton(new GuiButton(4, guiLeft + 100, guiTop + BUTTON_Y, 102, 20, ""));
         match = addButton(new GuiButton(2, guiLeft + 206, guiTop + BUTTON_Y, 20, 20, "") {
@@ -66,6 +70,7 @@ final class AutomatonScreen extends GuiContainer {
         boolean wasStall = stall;
         menu.revision = revision;
         stall = "stall".equals(data.getString("Mode"));
+        lockEnabled = data.getBoolean("LockEnabled");
         similar = data.getBoolean("Similar");
         orbCount = data.getInteger("OrbCount");
         menu.armed = data.hasKey("Armed", 10) ? new MerchantRecipe(data.getCompoundTag("Armed")) : null;
@@ -92,6 +97,8 @@ final class AutomatonScreen extends GuiContainer {
 
     private void updateButtons() {
         mode.displayString = label(stall ? "stall" : "village");
+        lock.visible = stall;
+        lock.setLocked(lockEnabled);
         match.visible = !stall;
         collect.enabled = orbCount > 0;
         collect.displayString = label(orbCount == 1 ? "collect_one" : "collect", orbCount);
@@ -123,6 +130,7 @@ final class AutomatonScreen extends GuiContainer {
             showAll = !showAll;
             scroll = 0;
         } else if (button == mode) MarketNetwork.control(menu, AutomatonContainer.MODE);
+        else if (button == lock) MarketNetwork.control(menu, AutomatonContainer.LOCK);
         else if (button == match) MarketNetwork.control(menu, AutomatonContainer.SIMILAR);
         else if (button == collect) MarketNetwork.control(menu, AutomatonContainer.COLLECT);
         else if (button == power) MarketNetwork.control(menu, AutomatonContainer.POWER);
@@ -163,6 +171,10 @@ final class AutomatonScreen extends GuiContainer {
         renderHoveredToolTip(x, y);
         if (!hovered.isEmpty()) renderToolTip(hovered, x, y);
         if (power.isMouseOver()) drawHoveringText(label("redstone." + redstone.name().toLowerCase(Locale.ROOT)), x, y);
+        if (lock.visible && isPointInRegion(lock.x - guiLeft, lock.y - guiTop, 20, 20, x, y)) {
+            String action = lockEnabled ? "unlock" : "lock";
+            drawHoveringText(java.util.Arrays.asList(label(action), label(action + ".tip")), x, y);
+        }
         if (mode.isMouseOver()) drawHoveringText(label("column"), x, y);
         if (match.visible && match.isMouseOver()) drawHoveringText(label(similar ? "similar.on" : "similar.off"), x, y);
     }
@@ -171,7 +183,7 @@ final class AutomatonScreen extends GuiContainer {
         int x = guiLeft, y = guiTop;
         drawRect(x, y, x + xSize, y + ySize, 0xff222222);
         drawRect(x + 1, y + 1, x + xSize - 1, y + ySize - 1, 0xffc6c6c6);
-        fontRenderer.drawString(fontRenderer.trimStringToWidth(title(), 168), x + 8, y + 8, 0x404040);
+        fontRenderer.drawString(fontRenderer.trimStringToWidth(title(), stall ? 142 : 168), x + 8, y + 8, 0x404040);
         List<MarketOffer> rows = visible();
         for (int i = 0; i < 4; i++) {
             int t = y + LIST_Y + i * 20;

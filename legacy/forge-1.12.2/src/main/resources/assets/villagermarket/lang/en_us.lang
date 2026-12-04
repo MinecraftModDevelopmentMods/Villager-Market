@@ -25,3 +25,7 @@ gui.villagermarket.village=Village
 gui.villagermarket.stall=Stall
 gui.villagermarket.empty=No villager above
 gui.villagermarket.column=Stall uses the nearest villager 1–3 blocks directly above.
+gui.villagermarket.lock=Lock
+gui.villagermarket.unlock=Unlock
+gui.villagermarket.lock.tip=Hold the first stall villager at the center of the block.
+gui.villagermarket.unlock.tip=Let the villager move freely.
