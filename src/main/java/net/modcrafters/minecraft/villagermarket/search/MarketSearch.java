@@ -87,10 +87,11 @@ public final class MarketSearch {
         }
 
         List<Villager> forMachine(ServerLevel level, BlockPos pos) {
-            BlockPos above = pos.above();
-            if (!JobSites.workstation(level.getBlockState(above))) {
+            int height = JobSites.height(level, pos);
+            if (height == 0) {
                 return members(level, pos);
             }
+            BlockPos above = pos.above(height);
             Integer id = owners.get(above);
             GlobalPos site = GlobalPos.of(level.dimension(), above);
             if (id != null && level.getEntity(id) instanceof Villager owner && owner.isAlive()

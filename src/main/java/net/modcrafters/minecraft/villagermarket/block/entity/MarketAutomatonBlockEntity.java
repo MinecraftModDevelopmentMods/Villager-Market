@@ -53,7 +53,7 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
     private final StoredOrbs orbs = new StoredOrbs();
     private int ticks;
     private boolean sawBinding;
-    private boolean bound;
+    private int bindingHeight;
 
     public MarketAutomatonBlockEntity(BlockPos pos, BlockState state) {
         super(ModContent.automatonType(), pos, state);
@@ -183,16 +183,16 @@ public class MarketAutomatonBlockEntity extends BlockEntity implements WorldlyCo
     }
 
     private void watchBinding(ServerLevel server, BlockPos pos) {
-        boolean now = JobSites.workstation(server.getBlockState(pos.above()));
+        int now = JobSites.height(server, pos);
         if (!sawBinding) {
             sawBinding = true;
-            bound = now;
+            bindingHeight = now;
             return;
         }
-        if (now == bound) {
+        if (now == bindingHeight) {
             return;
         }
-        bound = now;
+        bindingHeight = now;
         MarketSearch.invalidate(server);
         publishOffers(server);
     }

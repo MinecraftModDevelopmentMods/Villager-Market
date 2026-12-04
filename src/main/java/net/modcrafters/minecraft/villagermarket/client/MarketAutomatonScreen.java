@@ -242,7 +242,7 @@ public class MarketAutomatonScreen extends AbstractContainerScreen<MarketAutomat
 
     private void bind() {
         logic.singleVillager = this.minecraft.level != null
-                && JobSites.workstation(this.minecraft.level.getBlockState(this.menu.pos().above()));
+                && JobSites.height(this.minecraft.level, this.menu.pos()) != 0;
     }
 
     private boolean similarHit(double mouseX, double mouseY) {

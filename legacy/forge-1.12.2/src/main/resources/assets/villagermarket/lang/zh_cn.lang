@@ -25,3 +25,7 @@ gui.villagermarket.village=村庄
 gui.villagermarket.stall=摊位
 gui.villagermarket.empty=上方没有村民
 gui.villagermarket.column=摊位只使用正上方 1 至 3 格内最近的村民。
+gui.villagermarket.lock=锁定
+gui.villagermarket.unlock=解锁
+gui.villagermarket.lock.tip=将首位摊位村民固定在方块中央。
+gui.villagermarket.unlock.tip=允许村民自由移动。
