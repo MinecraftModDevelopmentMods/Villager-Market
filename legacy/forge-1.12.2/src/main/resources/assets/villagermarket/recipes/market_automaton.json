@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["m", "h"],
+  "key": {
+    "m": { "item": "villagermarket:villager_market" },
+    "h": { "item": "minecraft:hopper" }
+  },
+  "result": { "item": "villagermarket:market_automaton" }
+}

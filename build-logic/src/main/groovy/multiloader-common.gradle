@@ -5,8 +5,6 @@ plugins {
 
 // Version projects sit at :<mc> for the common code and :<loader>:<mc> for fabric and neoforge.
 def loaderName = project.parent == rootProject ? 'common' : project.parent.name
-// The common project for this Minecraft version, e.g. :26.3 for :fabric:26.3.
-def commonProject = loaderName == 'common' ? project : rootProject.project(":${project.name}")
 // stonecutter.gradle.kts gives each branch its own Gradle group; published jars keep the mod's group.
 def modGroup = rootProject.group
 
@@ -90,12 +88,22 @@ jar {
 }
 
 processResources {
+    if (minecraft_version == '1.20.1') {
+        exclude 'assets/*/items/**', 'data/*/gametest/**'
+        eachFile { file ->
+            file.path = file.path.replace('/tags/block/', '/tags/blocks/')
+                    .replace('/recipe/', '/recipes/').replace('/advancement/', '/advancements/')
+                    .replace('/loot_table/', '/loot_tables/').replace('/structure/', '/structures/')
+        }
+    }
     var expandProps = [
             'version'                      : version,
             'group'                        : modGroup, //Else we target the task's group.
             'minecraft_version'            : minecraft_version,
             'minecraft_version_range'      : minecraft_version_range,
             // Only one loader's nodes define each loader's versions.
+            'forge_version_range'          : findProperty('forge_version_range') ?: '',
+            'forge_loader_version_range'   : findProperty('forge_loader_version_range') ?: '',
             'fabric_version'               : findProperty('fabric_version') ?: '',
             'fabric_loader_version'        : findProperty('fabric_loader_version') ?: '',
             'mod_name'                     : mod_name,
@@ -108,11 +116,7 @@ processResources {
             'jade_version'                 : findProperty('jade_version') ?: '',
             'jei_version'                  : findProperty('jei_version') ?: '',
             'credits'                      : credits,
-            'java_version'                 : java_version,
-            // Mixins only some versions have, as quoted names with a trailing comma, from versions/<mc>/gradle.properties.
-            'extra_mixins'                 : commonProject.findProperty('extra_mixins') ?: '',
-            // The same for client-only mixins.
-            'extra_client_mixins'          : commonProject.findProperty('extra_client_mixins') ?: ''
+            'java_version'                 : java_version
     ]
 
     var jsonExpandProps = expandProps.collectEntries {
@@ -123,7 +127,7 @@ processResources {
         expand expandProps
     }
 
-    filesMatching(['pack.mcmeta', 'fabric.mod.json', '*.mixins.json']) {
+    filesMatching(['pack.mcmeta', 'fabric.mod.json']) {
         expand jsonExpandProps
     }
 

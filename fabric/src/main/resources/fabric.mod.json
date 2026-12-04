@@ -8,20 +8,14 @@
     "license": "${license}",
     "environment": "*",
     "entrypoints": {
+        "fabric-gametest": ["net.modcrafters.minecraft.villagermarket.fabric.gametest.FabricMarketGameTests"],
         "main": [
             "net.modcrafters.minecraft.villagermarket.fabric.VillagerMarketFabric"
         ],
         "client": [
             "net.modcrafters.minecraft.villagermarket.fabric.client.VillagerMarketFabricClient"
-        ],
-        "fabric-gametest": [
-            "net.modcrafters.minecraft.villagermarket.fabric.gametest.FabricMarketGameTests"
         ]
     },
-    "mixins": [
-        "${mod_id}.mixins.json",
-        "${mod_id}.fabric.mixins.json"
-    ],
     "depends": {
         "fabricloader": ">=${fabric_loader_version}",
         "fabric-api": "*",

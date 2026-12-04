@@ -21,7 +21,7 @@ import net.minecraft.world.level.block.RenderShape;
 *///?}
 
 public class MarketAutomatonBlock extends BaseEntityBlock {
-    //? if <26.1 {
+    //? if >=1.20.5 && <26.1 {
     /*private static final MapCodec<MarketAutomatonBlock> CODEC = simpleCodec(MarketAutomatonBlock::new);
 
     @Override
@@ -36,7 +36,7 @@ public class MarketAutomatonBlock extends BaseEntityBlock {
 
     //? if <26.1 {
     /*@Override
-    protected RenderShape getRenderShape(BlockState state) {
+    public RenderShape getRenderShape(BlockState state) {
         return RenderShape.MODEL;
     }
     *///?}
@@ -55,7 +55,10 @@ public class MarketAutomatonBlock extends BaseEntityBlock {
     }
 
     @Override
+    //? if >=1.20.5 {
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+    //?} else
+    //public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, net.minecraft.world.InteractionHand hand, BlockHitResult hit) {
         if (player instanceof ServerPlayer serverPlayer) {
             Services.PLATFORM.openAutomaton(serverPlayer, pos);
         }
@@ -64,8 +67,9 @@ public class MarketAutomatonBlock extends BaseEntityBlock {
 
     //? if <26.1 {
     /*@Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof MarketAutomatonBlockEntity machine) {
+            machine.releaseOrbs(net.minecraft.world.phys.Vec3.atCenterOf(pos));
             Containers.dropContents(level, pos, machine);
         }
         super.onRemove(state, level, pos, newState, movedByPiston);

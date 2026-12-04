@@ -1,0 +1,21 @@
+// ForgeGradle 3 needs its own Gradle 5 build running on a full JDK 8.
+def legacyDirectory = rootProject.file('legacy/forge-1.12.2')
+def legacyJdk = javaToolchains.compilerFor {
+    languageVersion = JavaLanguageVersion.of(8)
+}
+
+['Client': 'runClient', 'Server': 'runServer', 'Build': 'build'].each { target, legacyTask ->
+    tasks.register("runLegacy${target}", Exec) {
+        group = 'mod development'
+        description = "Run the Forge 1.12.2 ${target.toLowerCase()} using the legacy wrapper."
+        workingDir legacyDirectory
+        standardInput = System.in
+        args '-classpath', 'gradle/wrapper/gradle-wrapper.jar', 'org.gradle.wrapper.GradleWrapperMain', legacyTask
+        if (gradle.startParameter.offline) args '--offline'
+        doFirst {
+            def jdk = legacyJdk.get().metadata.installationPath
+            executable jdk.file('bin/java').asFile
+            environment 'JAVA_HOME', jdk.asFile.absolutePath
+        }
+    }
+}

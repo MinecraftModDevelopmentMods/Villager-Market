@@ -14,14 +14,21 @@ import unittest
 resolve = runpy.run_path(str(Path(__file__).with_name("curseforge-version-ids.py")))["resolve"]
 
 TYPES = [
+    {"id": 90010, "slug": "minecraft-1-12"},
     {"id": 2, "slug": "java"},
     {"id": 615, "slug": "addons"},
     {"id": 75208, "slug": "environment"},
     {"id": 68441, "slug": "modloader"},
+    {"id": 66006, "slug": "minecraft-1-20"},
     {"id": 77784, "slug": "minecraft-1-21"},
     {"id": 88556, "slug": "minecraft-26-3"},
 ]
 VERSIONS = [
+    {"id": 90011, "gameVersionTypeID": 90010, "name": "1.12.2"},
+    {"id": 90012, "gameVersionTypeID": 66006, "name": "1.20.1"},
+    {"id": 90013, "gameVersionTypeID": 68441, "name": "Forge"},
+    {"id": 90014, "gameVersionTypeID": 2, "name": "Java 8"},
+    {"id": 90015, "gameVersionTypeID": 2, "name": "Java 17"},
     {"id": 99901, "gameVersionTypeID": 75208, "name": "Client"},
     {"id": 99902, "gameVersionTypeID": 75208, "name": "Server"},
     {"id": 7499, "gameVersionTypeID": 68441, "name": "Fabric"},
@@ -37,8 +44,10 @@ VERSIONS = [
 
 
 class CurseForgeVersionsTest(unittest.TestCase):
-    def test_actual_duplicate_names_resolve_for_all_three_jars(self):
+    def test_actual_duplicate_names_resolve_for_every_jar(self):
         for game, loader, java, expected in (
+            ("1.12.2", "Forge", "Java 8", [90011, 90013, 99901, 99902, 90014]),
+            ("1.20.1", "Forge", "Java 17", [90012, 90013, 99901, 99902, 90015]),
             ("1.21.1", "NeoForge", "Java 21", [11779, 10150, 99901, 99902, 11135]),
             ("26.3", "Fabric", "Java 25", [17045, 7499, 99901, 99902, 14454]),
             ("26.3", "NeoForge", "Java 25", [17045, 10150, 99901, 99902, 14454]),
@@ -81,6 +90,22 @@ class CurseForgeVersionsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "environment"):
             resolve(versions, TYPES, "26.3", "Fabric", "Java 25")
 
+    def test_missing_and_duplicate_forge_jars(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            command = [os.environ.get("BASH_EXECUTABLE", "bash"), Path(__file__).with_name("release-publish.sh").resolve().as_posix(),
+                       "classify", root.as_posix(), "1"]
+            for target in ("forge-1.12.2", "forge-1.20.1", "neoforge-1.21.1", "fabric-26.3", "neoforge-26.3"):
+                (root / f"villagermarket-{target}-1.jar").touch()
+            self.assertEqual(len(subprocess.check_output(command, text=True).splitlines()), 5)
+            jar = root / "villagermarket-forge-1.12.2-1.jar"
+            jar.unlink()
+            self.assertIn("Missing", subprocess.run(command, capture_output=True, text=True).stderr)
+            jar.touch()
+            (root / "second").mkdir()
+            (root / "second" / jar.name).touch()
+            self.assertIn("Two Forge", subprocess.run(command, capture_output=True, text=True).stderr)
+
     def test_publisher_preflight_and_resolved_upload_metadata(self):
         for valid in (False, True):
             with self.subTest(valid=valid), tempfile.TemporaryDirectory(prefix="curseforge-test-") as folder:
@@ -89,7 +114,7 @@ class CurseForgeVersionsTest(unittest.TestCase):
                 (root / "versions.json").write_text(json.dumps(versions), encoding="utf-8")
                 (root / "types.json").write_text(json.dumps(TYPES), encoding="utf-8")
                 (root / "notes.md").write_text("- Release notes.\n", encoding="utf-8")
-                for target in ("neoforge-1.21.1", "fabric-26.3", "neoforge-26.3"):
+                for target in ("forge-1.12.2", "forge-1.20.1", "neoforge-1.21.1", "fabric-26.3", "neoforge-26.3"):
                     (root / f"villagermarket-{target}-0.0.2-alpha.jar").touch()
                 trace = root / "uploads.txt"
                 env = dict(os.environ, MODRINTH_TOKEN="test", CURSEFORGE_TOKEN="test",
@@ -109,9 +134,9 @@ http_code() {
     *) echo "Unexpected network request" >&2; exit 1 ;;
   esac
 }
-modrinth_upload() { echo "Modrinth $1" >> "$TEST_DIR/uploads.txt"; }
+modrinth_upload() { echo "Modrinth $1 $3 $4" >> "$TEST_DIR/uploads.txt"; }
 curseforge_upload() { echo "CurseForge $4" >> "$TEST_DIR/uploads.txt"; }
-github_release() { echo "GitHub $1" >> "$TEST_DIR/uploads.txt"; }
+github_release() { echo "GitHub $1 $#" >> "$TEST_DIR/uploads.txt"; }
 upload 0.0.2-alpha "$TEST_DIR/notes.md" "$TEST_DIR"
 '''
                 result = subprocess.run(
@@ -122,8 +147,18 @@ upload 0.0.2-alpha "$TEST_DIR/notes.md" "$TEST_DIR"
                 if valid:
                     self.assertEqual(result.returncode, 0, result.stderr)
                     uploads = trace.read_text().splitlines()
-                    self.assertEqual(len(uploads), 7)
-                    self.assertEqual(uploads[3:6], [
+                    self.assertEqual(len(uploads), 11)
+                    self.assertEqual(uploads[:5], [
+                        "Modrinth 0.0.2-alpha+1.12.2 forge 1.12.2",
+                        "Modrinth 0.0.2-alpha+1.20.1 forge 1.20.1",
+                        "Modrinth 0.0.2-alpha+1.21.1 neoforge 1.21.1",
+                        "Modrinth 0.0.2-alpha+26.3+fabric fabric 26.3",
+                        "Modrinth 0.0.2-alpha+26.3+neoforge neoforge 26.3",
+                    ])
+                    self.assertEqual(uploads[-1], "GitHub 0.0.2-alpha 6")
+                    self.assertEqual(uploads[5:10], [
+                        "CurseForge [90011, 90013, 99901, 99902, 90014]",
+                        "CurseForge [90012, 90013, 99901, 99902, 90015]",
                         "CurseForge [11779, 10150, 99901, 99902, 11135]",
                         "CurseForge [17045, 7499, 99901, 99902, 14454]",
                         "CurseForge [17045, 10150, 99901, 99902, 14454]",

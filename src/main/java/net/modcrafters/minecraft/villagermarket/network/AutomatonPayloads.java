@@ -3,11 +3,12 @@ package net.modcrafters.minecraft.villagermarket.network;
 import net.modcrafters.minecraft.villagermarket.Constants;
 import net.modcrafters.minecraft.villagermarket.block.entity.MarketAutomatonBlockEntity;
 import net.modcrafters.minecraft.villagermarket.menu.MarketAutomatonMenu;
-import net.modcrafters.minecraft.villagermarket.platform.Services;
 import net.modcrafters.minecraft.villagermarket.trade.ListedOffer;
+//? if >=1.20.5 {
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+//?}
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,6 +20,7 @@ public final class AutomatonPayloads {
     }
 
     public record Select(int villagerId, int offerIndex) implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<Select> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "automaton_select"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Select> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.INT, Select::villagerId,
@@ -29,9 +31,11 @@ public final class AutomatonPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public record Recipe(ItemStack costA, ItemStack costB, ItemStack result) implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<Recipe> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "automaton_recipe"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Recipe> STREAM_CODEC = StreamCodec.composite(
                 ItemStack.OPTIONAL_STREAM_CODEC, Recipe::costA,
@@ -43,9 +47,11 @@ public final class AutomatonPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public record Redstone() implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<Redstone> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "automaton_redstone"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Redstone> STREAM_CODEC = StreamCodec.unit(new Redstone());
 
@@ -53,9 +59,11 @@ public final class AutomatonPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public record Similar() implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<Similar> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "automaton_similar"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Similar> STREAM_CODEC = StreamCodec.unit(new Similar());
 
@@ -63,9 +71,11 @@ public final class AutomatonPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public record SimilarState(boolean similar) implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<SimilarState> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "automaton_similar_state"));
         public static final StreamCodec<RegistryFriendlyByteBuf, SimilarState> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.BOOL, SimilarState::similar,
@@ -75,9 +85,11 @@ public final class AutomatonPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public record Mode(int mode) implements CustomPacketPayload {
+        //? if >=1.20.5 {
         public static final Type<Mode> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Constants.MOD_ID, "automaton_mode"));
         public static final StreamCodec<RegistryFriendlyByteBuf, Mode> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.INT, Mode::mode,
@@ -87,6 +99,7 @@ public final class AutomatonPayloads {
         public Type<? extends CustomPacketPayload> type() {
             return TYPE;
         }
+        //?}
     }
 
     public static void handleSelect(ServerPlayer player, Select select) {
@@ -108,8 +121,10 @@ public final class AutomatonPayloads {
             return;
         }
         machine.arm(chosen.costA(), chosen.costB(), chosen.result());
-        menu.arm(machine.costA(), machine.costB(), machine.result());
-        Services.PLATFORM.sendToPlayer(player, new Recipe(menu.costA(), menu.costB(), menu.result()));
+        for (MarketAutomatonMenu openMenu : machine.viewers()) {
+            openMenu.arm(machine.costA(), machine.costB(), machine.result());
+            openMenu.sendUpdate(new Recipe(openMenu.costA(), openMenu.costB(), openMenu.result()));
+        }
     }
 
     public static void handleRedstone(ServerPlayer player, Redstone redstone) {
@@ -120,8 +135,10 @@ public final class AutomatonPayloads {
             return;
         }
         machine.cycleRedstone();
-        menu.redstone(machine.redstone());
-        Services.PLATFORM.sendToPlayer(player, new Mode(machine.redstone().ordinal()));
+        for (MarketAutomatonMenu openMenu : machine.viewers()) {
+            openMenu.redstone(machine.redstone());
+            openMenu.sendUpdate(new Mode(machine.redstone().ordinal()));
+        }
     }
 
     public static void handleSimilar(ServerPlayer player, Similar similar) {
@@ -132,7 +149,9 @@ public final class AutomatonPayloads {
             return;
         }
         machine.toggleSimilar();
-        menu.similar(machine.similar());
-        Services.PLATFORM.sendToPlayer(player, new SimilarState(machine.similar()));
+        for (MarketAutomatonMenu openMenu : machine.viewers()) {
+            openMenu.similar(machine.similar());
+            openMenu.sendUpdate(new SimilarState(machine.similar()));
+        }
     }
 }

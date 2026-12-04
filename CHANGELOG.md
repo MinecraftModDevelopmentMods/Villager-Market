@@ -8,8 +8,18 @@ After publishing, the action prepares the next development version and archives 
 
 ## Unreleased
 
-- The market and the automaton follow the village. A villager counts while their bed, bell, or job site sits in that village, wherever they are standing.
-- An automaton placed directly under a job site trades only with the villager who claimed it. The window lists just that villager's offers.
+- The regular Villager Market now follows the 1.21.1 layout on all supported versions. Forge 1.12.2 adds a draggable offer scrollbar and shows how many of each payment item you carry beside the purchase buttons. Forge 1.20.1 uses vanilla widgets and trade arrows.
+- Market Automatons now store trade XP. Use **Collect** to release the orbs at your feet. Breaking the machine drops any unclaimed XP. On Forge 1.12.2, **Show All** now sits under the profession list.
+- Minecraft 1.20.1, 1.21.1 and 26.3 now use the 1.12.2 automaton layout, including the selected trade preview and a live Village or Job site indicator. Workstation binding remains automatic.
+- Forge 1.12.2 now uses the newer Villager Market model, vanilla inventory slots and full-height buttons. The automaton shows icons for Similar and redstone mode.
+- Villager Market and the Market Automaton now support Forge 1.20.1 and Forge 1.12.2.
+- Upgrading from Villager Market 1.0.2 on Minecraft 1.12.2 keeps your placed markets and stored items. Back up your world first. Existing markets stay manual. Craft an automaton by placing a market above a hopper.
+- On Forge 1.12.2, choose **Village** to trade around the nearest village or **Stall** to trade with the closest villager one to three blocks directly above the automaton. You can build a solid counter and put stands side by side.
+- An empty stall waits without spending payment. A villager with locked or different offers keeps the stall. A replacement can resume the selected trade. Switch back to Village to restore your profession filter and Similar setting.
+- On Minecraft 1.20.1 and later, both blocks follow the village. A villager counts while their bed, bell or job site is in that village, wherever they are standing.
+- On Minecraft 1.20.1 and later, an automaton directly under a job site lists and buys only the owner's offers. It waits if nobody has claimed the site. A previous profession filter no longer hides the owner's offers.
+- The market now combines both prices when a trade asks for the same item twice. Automata can buy a discounted trade even when the input slots hold less than the original price.
+- Official, unmodified releases may be included in modpacks with credit and a link to the project. The new license leaves earlier MIT releases unchanged.
 
 ## 2.0.1
 

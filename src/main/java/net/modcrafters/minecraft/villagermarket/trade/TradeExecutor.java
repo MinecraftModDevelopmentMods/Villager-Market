@@ -11,7 +11,7 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
-import net.minecraft.world.phys.Vec3;
+import java.util.function.Consumer;
 
 import java.util.List;
 
@@ -37,12 +37,9 @@ public final class TradeExecutor {
         MerchantOffer offer = offers.get(offerIndex);
         ItemStack costA = offer.getCostA();
         ItemStack costB = offer.getCostB();
-        boolean hasSecond = !costB.isEmpty();
         int usesLeft = Math.max(0, offer.getMaxUses() - offer.getUses());
-        int performed = Math.min(Math.max(requestedUses, 0), TradeMath.affordableUses(
-                count(player, costA), costA.getCount(),
-                hasSecond ? count(player, costB) : 0, costB.getCount(),
-                hasSecond, usesLeft));
+        int performed = Math.min(Math.max(requestedUses, 0), MainSlots.affordableUses(
+                player.getInventory(), costA, costB, usesLeft));
         if (performed == 0) {
             return new Result(0, false);
         }
@@ -58,33 +55,23 @@ public final class TradeExecutor {
             if (!result.isEmpty()) {
                 player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), result));
             }
-            reward(villager, offer, player.position());
+            reward(villager, offer, orb -> orb.setPos(player.getX(), player.getY(), player.getZ()));
         }
         return new Result(performed, false);
     }
 
-    public static void reward(Villager villager, MerchantOffer offer, Vec3 destination) {
+    public static void reward(Villager villager, MerchantOffer offer, Consumer<ExperienceOrb> reward) {
         List<ExperienceOrb> already = orbsNear(villager);
         villager.notifyTrade(offer);
         for (ExperienceOrb orb : orbsNear(villager)) {
             if (!already.contains(orb)) {
-                orb.setPos(destination.x, destination.y, destination.z);
+                reward.accept(orb);
             }
         }
     }
 
     private static List<ExperienceOrb> orbsNear(Villager villager) {
         return villager.level().getEntitiesOfClass(ExperienceOrb.class, villager.getBoundingBox().inflate(1.0));
-    }
-
-    static int count(ServerPlayer player, ItemStack cost) {
-        int have = 0;
-        for (ItemStack stack : MainSlots.of(player.getInventory())) {
-            if (ItemStack.isSameItemSameComponents(stack, cost)) {
-                have += stack.getCount();
-            }
-        }
-        return have;
     }
 
     private static void remove(ServerPlayer player, ItemStack cost, int amount) {

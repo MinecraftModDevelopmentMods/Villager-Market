@@ -10,6 +10,7 @@ run/
 runs/
 out/
 .idea/
+.sprite-room/backups/
 .vscode/
 *.iml
 *.ipr
@@ -20,3 +21,4 @@ bin/
 .metadata
 .classpath
 .project
+.github/scripts/__pycache__/

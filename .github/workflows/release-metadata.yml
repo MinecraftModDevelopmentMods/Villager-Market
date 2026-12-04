@@ -22,6 +22,4 @@ jobs:
           curl --fail-with-body -sS -H "X-Api-Token: ${CURSEFORGE_TOKEN}" \
             https://minecraft.curseforge.com/api/game/version-types > types.json
           jq --slurpfile types types.json '[$types[0][] | select(.slug == "environment") | .id] as $ids | [.[] | select(.gameVersionTypeID as $id | $ids | index($id))]' versions.json
-          python3 .github/scripts/curseforge-version-ids.py versions.json types.json 1.21.1 NeoForge "Java 21"
-          python3 .github/scripts/curseforge-version-ids.py versions.json types.json 26.3 Fabric "Java 25"
-          python3 .github/scripts/curseforge-version-ids.py versions.json types.json 26.3 NeoForge "Java 25"
+          bash .github/scripts/release-publish.sh check-catalog versions.json types.json

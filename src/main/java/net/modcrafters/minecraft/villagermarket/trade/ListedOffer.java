@@ -1,9 +1,11 @@
 package net.modcrafters.minecraft.villagermarket.trade;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+//? if >=1.20.5 {
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+//?}
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
@@ -23,6 +25,7 @@ public record ListedOffer(
         int usesLeft,
         int maxUses
 ) {
+    //? if >=1.20.5 {
     public static final StreamCodec<RegistryFriendlyByteBuf, ListedOffer> STREAM_CODEC = StreamCodec.of(
             (buf, offer) -> {
                 ByteBufCodecs.INT.encode(buf, offer.villagerId);
@@ -47,6 +50,7 @@ public record ListedOffer(
     );
 
     public static final StreamCodec<RegistryFriendlyByteBuf, List<ListedOffer>> LIST_CODEC = STREAM_CODEC.apply(ByteBufCodecs.list());
+    //?}
 
     public static List<ListedOffer> from(Villager villager) {
         String customName = villager.hasCustomName() ? villager.getCustomName().getString() : null;

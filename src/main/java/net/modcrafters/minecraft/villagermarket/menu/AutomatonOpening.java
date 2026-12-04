@@ -2,9 +2,11 @@ package net.modcrafters.minecraft.villagermarket.menu;
 
 import net.modcrafters.minecraft.villagermarket.trade.ListedOffer;
 import net.minecraft.core.BlockPos;
+//? if >=1.20.5 {
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+//?}
 import net.minecraft.world.item.ItemStack;
 
 import java.util.List;
@@ -18,6 +20,7 @@ public record AutomatonOpening(
         int redstone,
         boolean similar
 ) {
+    //? if >=1.20.5 {
     public static final StreamCodec<RegistryFriendlyByteBuf, AutomatonOpening> STREAM_CODEC = StreamCodec.of(
             (buf, opening) -> {
                 BlockPos.STREAM_CODEC.encode(buf, opening.pos());
@@ -36,4 +39,5 @@ public record AutomatonOpening(
                     ItemStack.OPTIONAL_STREAM_CODEC.decode(buf),
                     ByteBufCodecs.INT.decode(buf),
                     ByteBufCodecs.BOOL.decode(buf)));
+    //?}
 }

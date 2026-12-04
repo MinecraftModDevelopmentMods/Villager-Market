@@ -9,11 +9,13 @@ import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 public final class MarketSearch {
     private MarketSearch() {
@@ -29,67 +31,99 @@ public final class MarketSearch {
     }
 
     public static List<Villager> village(ServerLevel level, BlockPos marketPos) {
-        List<? extends Villager> loaded = level.getEntities(EntityTypes.VILLAGER, Villager::isAlive);
-        List<Tie> ties = new ArrayList<>();
-        Set<Section> centers = new HashSet<>();
-        for (Villager villager : loaded) {
-            for (BlockPos place : ties(level, villager)) {
-                Section section = Section.of(place.getX(), place.getY(), place.getZ());
-                centers.add(section);
-                if (!villager.getOffers().isEmpty()) {
-                    ties.add(new Tie(villager, section));
-                }
-            }
-        }
-        Set<Section> reached = VillageSections.reached(Section.of(marketPos.getX(), marketPos.getY(), marketPos.getZ()), centers);
-        LinkedHashSet<Villager> members = new LinkedHashSet<>();
-        for (Tie tie : ties) {
-            if (reached.contains(tie.section)) {
-                members.add(tie.villager);
-            }
-        }
-        return List.copyOf(members);
+        return new VillageIndex(level).members(level, marketPos);
     }
 
     public static List<Villager> forAutomaton(ServerLevel level, BlockPos pos) {
-        BlockPos above = pos.above();
-        if (!JobSites.workstation(level.getBlockState(above))) {
-            return village(level, pos);
+        return new VillageIndex(level).forMachine(level, pos);
+    }
+
+    // Share the village walk between ticking machines. Menus and manual trades always query fresh.
+    // Only IDs and positions survive the tick, so the index cannot keep an unloaded level alive.
+    private static final Map<ServerLevel, VillageIndex> AUTOMATA = new WeakHashMap<>();
+
+    public static void invalidate(ServerLevel level) {
+        AUTOMATA.remove(level);
+    }
+
+    public static List<Villager> forTrade(ServerLevel level, BlockPos pos) {
+        VillageIndex index = AUTOMATA.get(level);
+        if (index == null || index.tick != level.getGameTime()) {
+            index = new VillageIndex(level);
+            AUTOMATA.put(level, index);
         }
-        Villager owner = owner(level, above);
-        if (owner == null) {
+        return index.forMachine(level, pos);
+    }
+
+    private static final class VillageIndex {
+        private final long tick;
+        private final Set<Section> centers = new HashSet<>();
+        private final List<Tie> ties = new ArrayList<>();
+        private final Map<BlockPos, Integer> owners = new HashMap<>();
+        private final Map<Section, List<Integer>> villages = new HashMap<>();
+
+        VillageIndex(ServerLevel level) {
+            tick = level.getGameTime();
+            for (Villager villager : level.getEntities(EntityTypes.VILLAGER, Villager::isAlive)) {
+                remember(level, villager, MemoryModuleType.HOME);
+                remember(level, villager, MemoryModuleType.MEETING_POINT);
+                remember(level, villager, MemoryModuleType.JOB_SITE);
+            }
+        }
+
+        private void remember(Level level, Villager villager, MemoryModuleType<GlobalPos> memory) {
+            villager.getBrain().getMemory(memory).ifPresent(global -> {
+                if (!global.dimension().equals(level.dimension())) {
+                    return;
+                }
+                BlockPos place = global.pos();
+                Section section = Section.of(place.getX(), place.getY(), place.getZ());
+                centers.add(section);
+                ties.add(new Tie(villager.getId(), section));
+                if (memory == MemoryModuleType.JOB_SITE) {
+                    owners.putIfAbsent(place, villager.getId());
+                }
+            });
+        }
+
+        List<Villager> forMachine(ServerLevel level, BlockPos pos) {
+            BlockPos above = pos.above();
+            if (!JobSites.workstation(level.getBlockState(above))) {
+                return members(level, pos);
+            }
+            Integer id = owners.get(above);
+            GlobalPos site = GlobalPos.of(level.dimension(), above);
+            if (id != null && level.getEntity(id) instanceof Villager owner && owner.isAlive()
+                    && owner.getBrain().getMemory(MemoryModuleType.JOB_SITE).filter(site::equals).isPresent()
+                    && !owner.getOffers().isEmpty()) {
+                return List.of(owner);
+            }
             return List.of();
         }
-        return List.of(owner);
-    }
 
-    private static Villager owner(ServerLevel level, BlockPos workstation) {
-        GlobalPos site = GlobalPos.of(level.dimension(), workstation);
-        for (Villager villager : level.getEntities(EntityTypes.VILLAGER, Villager::isAlive)) {
-            Optional<GlobalPos> job = villager.getBrain().getMemory(MemoryModuleType.JOB_SITE);
-            if (job.isPresent() && job.get().equals(site) && !villager.getOffers().isEmpty()) {
-                return villager;
+        List<Villager> members(ServerLevel level, BlockPos pos) {
+            Section origin = Section.of(pos.getX(), pos.getY(), pos.getZ());
+            List<Villager> members = new ArrayList<>();
+            for (int id : villages.computeIfAbsent(origin, this::findMembers)) {
+                if (level.getEntity(id) instanceof Villager villager && villager.isAlive() && !villager.getOffers().isEmpty()) {
+                    members.add(villager);
+                }
             }
+            return members;
         }
-        return null;
-    }
 
-    private static List<BlockPos> ties(Level level, Villager villager) {
-        List<BlockPos> places = new ArrayList<>(3);
-        remember(level, villager, MemoryModuleType.HOME, places);
-        remember(level, villager, MemoryModuleType.MEETING_POINT, places);
-        remember(level, villager, MemoryModuleType.JOB_SITE, places);
-        return places;
-    }
-
-    private static void remember(Level level, Villager villager, MemoryModuleType<GlobalPos> memory, List<BlockPos> places) {
-        villager.getBrain().getMemory(memory).ifPresent(global -> {
-            if (global.dimension().equals(level.dimension())) {
-                places.add(global.pos());
+        private List<Integer> findMembers(Section origin) {
+            Set<Section> reached = VillageSections.reached(origin, centers);
+            Set<Integer> members = new LinkedHashSet<>();
+            for (Tie tie : ties) {
+                if (reached.contains(tie.section)) {
+                    members.add(tie.id);
+                }
             }
-        });
+            return List.copyOf(members);
+        }
     }
 
-    private record Tie(Villager villager, Section section) {
+    private record Tie(int id, Section section) {
     }
 }
